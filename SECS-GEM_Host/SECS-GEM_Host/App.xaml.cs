@@ -1,4 +1,8 @@
-﻿using System.Windows;
+﻿using System.IO;
+using System.Reflection;
+using System.Windows;
+using log4net;
+using log4net.Config;
 using Microsoft.Extensions.DependencyInjection;
 using SECS_GEM_Host.Secs;
 using SECS_GEM_Host.ViewModels;
@@ -16,6 +20,8 @@ namespace SECS_GEM_Host
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            XmlConfigurator.Configure(LogManager.GetRepository(Assembly.GetEntryAssembly()!),
+                new FileInfo(Path.Combine(AppContext.BaseDirectory, "log4net.config")));
 #if DEBUG
             SecsSelfCheck.Run();
 #endif

@@ -13,19 +13,21 @@ public sealed record SecsMessage(byte S, byte F, bool W, SecsItem? Body)
         $"S{S}F{F}{(W ? " W" : "")} [sys={SystemBytes}]" + (Body == null ? "" : Environment.NewLine + Body.ToSml());
 }
 
-/// <summary>HSMS-SS Active side (host): connects, selects, keeps the link alive and reconnects after T5.</summary>
+/// <summary>HSMS-SS Active side (host, SEMI E37.1): connects, selects, keeps the link alive and reconnects after T5.</summary>
 public sealed class HsmsHost
 {
     static readonly TimeSpan T3 = TimeSpan.FromSeconds(45);   // reply timeout
     static readonly TimeSpan T5 = TimeSpan.FromSeconds(10);   // connect separation
     static readonly TimeSpan T6 = TimeSpan.FromSeconds(5);    // control transaction timeout
+    static readonly TimeSpan T8 = TimeSpan.FromSeconds(5);    // network intercharacter timeout
     static readonly TimeSpan LinktestInterval = TimeSpan.FromSeconds(60);
     const int MaxMessageLength = 16 * 1024 * 1024;
     const ushort ControlSession = 0xFFFF;
 
     // HSMS SType values
-    const byte SelectReq = 1, SelectRsp = 2, DeselectReq = 3, DeselectRsp = 4,
-               LinktestReq = 5, LinktestRsp = 6, RejectReq = 7, SeparateReq = 9;
+    const byte SelectReq = 1, SelectRsp = 2, DeselectRsp = 4, LinktestReq = 5, LinktestRsp = 6, RejectReq = 7, SeparateReq = 9;
+    // Reject.req reason codes
+    const byte STypeNotSupported = 1, PTypeNotSupported = 2, TransactionNotOpen = 3, EntityNotSelected = 4;
 
     sealed record Frame(byte SType, byte Status, SecsMessage? Message);
 
@@ -36,6 +38,7 @@ public sealed class HsmsHost
     NetworkStream? _stream;
     ushort _deviceId;
     int _systemBytes;
+    volatile bool _selected;
 
     public event Action<string>? Log;
     public event Action<string>? StateChanged;
@@ -43,7 +46,7 @@ public sealed class HsmsHost
     /// <summary>Called on the receive thread for every primary message. The returned reply is sent only if the primary had W set.</summary>
     public Func<SecsMessage, SecsMessage?>? PrimaryHandler { get; set; }
 
-    public bool IsSelected { get; private set; }
+    public bool IsSelected => _selected;
 
     public void Start(string ip, int port, ushort deviceId)
     {
@@ -97,10 +100,9 @@ public sealed class HsmsHost
                 uint sys = NextSystemBytes();
                 var rsp = await TransactAsync(sys, () => WriteAsync(ControlSession, 0, 0, SelectReq, sys, null, connCts.Token), T6, connCts.Token);
                 if (rsp.Status != 0) throw new IOException($"Select rejected (status {rsp.Status})");
-                IsSelected = true;
                 SetState("Selected");
 
-                // whichever ends first (socket closed, separate, linktest timeout) drops the connection
+                // whichever ends first (socket closed, separate, linktest or T8 timeout) drops the connection
                 await await Task.WhenAny(receive, LinktestLoopAsync(connCts.Token));
             }
             catch (Exception ex)
@@ -110,7 +112,7 @@ public sealed class HsmsHost
             finally
             {
                 connCts.Cancel();
-                IsSelected = false;
+                _selected = false;
                 _stream = null;
                 foreach (var key in _pending.Keys)
                     if (_pending.TryRemove(key, out var tcs)) tcs.TrySetException(new IOException("Disconnected"));
@@ -126,58 +128,85 @@ public sealed class HsmsHost
         var lenBuf = new byte[4];
         while (true)
         {
-            // shortcut: no T8 inter-character timeout; a stalled partial message is caught by the linktest T6 instead.
-            await stream.ReadExactlyAsync(lenBuf, ct);
+            await stream.ReadExactlyAsync(lenBuf.AsMemory(0, 1), ct); // idle between messages: no timeout
+            await ReadT8Async(stream, lenBuf.AsMemory(1), ct);
             int len = BinaryPrimitives.ReadInt32BigEndian(lenBuf);
             if (len < 10 || len > MaxMessageLength) throw new IOException($"Bad HSMS message length {len}");
             var buf = new byte[len];
-            await stream.ReadExactlyAsync(buf, ct);
+            await ReadT8Async(stream, buf, ct);
 
-            byte h2 = buf[2], h3 = buf[3], stype = buf[5];
+            ushort session = BinaryPrimitives.ReadUInt16BigEndian(buf);
+            byte h2 = buf[2], h3 = buf[3], ptype = buf[4], stype = buf[5];
             uint sys = BinaryPrimitives.ReadUInt32BigEndian(buf.AsSpan(6));
+            if (ptype != 0)
+            {
+                await RejectAsync(session, ptype, PTypeNotSupported, sys, ct);
+                continue;
+            }
             switch (stype)
             {
                 case 0:
-                    await OnDataAsync(buf, h2, h3, sys, ct);
-                    break;
-                case SelectReq:
-                    await WriteAsync(ControlSession, 0, 0, SelectRsp, sys, null, ct);
+                    await OnDataAsync(buf, session, h2, h3, sys, ct);
                     break;
                 case LinktestReq:
                     await WriteAsync(ControlSession, 0, 0, LinktestRsp, sys, null, ct);
                     break;
-                case DeselectReq:
-                    await WriteAsync(ControlSession, 0, 0, DeselectRsp, sys, null, ct);
-                    Log?.Invoke("Deselect.req received");
-                    return;
                 case SeparateReq:
                     Log?.Invoke("Separate.req received");
                     return;
                 case SelectRsp or DeselectRsp or LinktestRsp:
-                    Complete(sys, new Frame(stype, h3, null));
+                    if (!_pending.TryRemove(sys, out var tcs))
+                    {
+                        await RejectAsync(session, stype, TransactionNotOpen, sys, ct);
+                        break;
+                    }
+                    // selected before the next read, so the equipment's first data message is not rejected
+                    if (stype == SelectRsp && h3 == 0) _selected = true;
+                    tcs.TrySetResult(new Frame(stype, h3, null));
                     break;
                 case RejectReq:
-                    Log?.Invoke($"Reject.req received (reason {h3})");
+                    Log?.Invoke($"Reject.req received (reason {h3}) [sys={sys}]");
+                    if (_pending.TryRemove(sys, out var rejected)) rejected.TrySetException(new IOException($"Rejected by equipment (reason {h3})"));
                     break;
-                default:
-                    Log?.Invoke($"Unknown SType {stype}");
+                default: // incl. Select.req and Deselect.req, which an HSMS-SS active entity does not accept
+                    await RejectAsync(session, stype, STypeNotSupported, sys, ct);
                     break;
             }
         }
     }
 
-    async Task OnDataAsync(byte[] buf, byte h2, byte h3, uint sys, CancellationToken ct)
+    async Task OnDataAsync(byte[] buf, ushort session, byte h2, byte h3, uint sys, CancellationToken ct)
     {
+        if (!_selected)
+        {
+            await RejectAsync(session, 0, EntityNotSelected, sys, ct);
+            return;
+        }
+        byte s = (byte)(h2 & 0x7F);
+        bool w = (h2 & 0x80) != 0;
+        if (session != _deviceId)
+        {
+            Log?.Invoke($"RECV S{s}F{h3} [sys={sys}] ignored: Device ID {session}, expected {_deviceId}");
+            return;
+        }
+
         SecsMessage msg;
         try
         {
-            var body = buf.Length > 10 ? SecsItem.Decode(buf[10..]) : null;
-            msg = new SecsMessage((byte)(h2 & 0x7F), h3, (h2 & 0x80) != 0, body) { SystemBytes = sys };
+            msg = new SecsMessage(s, h3, w, buf.Length > 10 ? SecsItem.Decode(buf[10..]) : null) { SystemBytes = sys };
         }
         catch (Exception ex)
         {
-            Log?.Invoke($"RECV S{h2 & 0x7F}F{h3} [sys={sys}] undecodable: {ex.Message}");
-            if (h3 % 2 == 0 && _pending.TryRemove(sys, out var tcs)) tcs.TrySetException(ex);
+            Log?.Invoke($"RECV S{s}F{h3} [sys={sys}] undecodable: {ex.Message}");
+            if (h3 % 2 == 0)
+            {
+                if (_pending.TryRemove(sys, out var tcs)) tcs.TrySetException(ex);
+            }
+            else if (w)
+            {
+                Log?.Invoke($"SEND S{s}F0 [sys={sys}]");
+                await WriteAsync(_deviceId, s, 0, 0, sys, null, ct); // abort instead of leaving the equipment to time out
+            }
             return;
         }
 
@@ -193,6 +222,25 @@ public sealed class HsmsHost
         reply = reply with { SystemBytes = sys };
         Log?.Invoke($"SEND {reply}");
         await WriteAsync(_deviceId, reply.S, reply.F, 0, sys, reply.Body?.Encode(), ct);
+    }
+
+    Task RejectAsync(ushort session, byte rejectedType, byte reason, uint sys, CancellationToken ct)
+    {
+        Log?.Invoke($"Reject.req sent (reason {reason}, type {rejectedType}) [sys={sys}]");
+        return WriteAsync(session, rejectedType, reason, RejectReq, sys, null, ct);
+    }
+
+    // T8: once a message has started, each further chunk must arrive within T8
+    static async Task ReadT8Async(NetworkStream stream, Memory<byte> buffer, CancellationToken ct)
+    {
+        while (buffer.Length > 0)
+        {
+            int n;
+            try { n = await stream.ReadAsync(buffer, ct).AsTask().WaitAsync(T8, ct); }
+            catch (TimeoutException) { throw new IOException("T8 timeout (network intercharacter)"); }
+            if (n == 0) throw new EndOfStreamException();
+            buffer = buffer[n..];
+        }
     }
 
     async Task LinktestLoopAsync(CancellationToken ct)

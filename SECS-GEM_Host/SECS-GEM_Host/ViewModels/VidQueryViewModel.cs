@@ -45,7 +45,8 @@ public partial class VidQueryViewModel : ObservableObject
     // one line per value so Response lines up with Request
     static string Display(SecsItem v) => v.Format switch
     {
-        SecsFormat.A => (string)v.Value,
+        SecsFormat.A or SecsFormat.J => (string)v.Value,
+        SecsFormat.C2 => SecsItem.C2Text((byte[])v.Value) ?? v.ToSml(),
         SecsFormat.L => v.ToSml().ReplaceLineEndings(" "),
         SecsFormat.Boolean => string.Join(" ", ((bool[])v.Value).Select(b => b ? "true" : "false")),
         _ => string.Join(" ", ((Array)v.Value).Cast<object>().Select(x => Convert.ToString(x, CultureInfo.InvariantCulture))),

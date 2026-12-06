@@ -4,18 +4,23 @@ using System.Text;
 
 namespace SECS_GEM_Host.Secs;
 
+/// <summary>SECS-II item format codes (SEMI E5) as they appear in the format byte (octal code shifted left by 2).</summary>
 public enum SecsFormat : byte
 {
-    L = 0x00, B = 0x20, Boolean = 0x24, A = 0x40,
+    L = 0x00, B = 0x20, Boolean = 0x24, A = 0x40, J = 0x44, C2 = 0x48,
     I8 = 0x60, I1 = 0x64, I2 = 0x68, I4 = 0x70,
     F8 = 0x80, F4 = 0x90,
     U8 = 0xA0, U1 = 0xA4, U2 = 0xA8, U4 = 0xB0,
 }
 
-/// <summary>SECS-II item. Value is List&lt;SecsItem&gt; (L), string (A), or a primitive array (all others).</summary>
+/// <summary>
+/// SECS-II item. Value is List&lt;SecsItem&gt; (L), string (A, J), or a primitive array (all others).
+/// C2 (multi-byte character) keeps its raw bytes: a 2-byte character set code, then the text.
+/// </summary>
 public sealed class SecsItem
 {
     const int MaxDepth = 64;
+    static readonly byte[] Ucs2CharSet = { 0, 1 };
 
     public SecsFormat Format { get; }
     public object Value { get; }
@@ -26,7 +31,7 @@ public sealed class SecsItem
         bool ok = format switch
         {
             SecsFormat.L => value is List<SecsItem>,
-            SecsFormat.A => value is string,
+            SecsFormat.A or SecsFormat.J => value is string,
             _ => value.GetType().GetElementType() == Element(format).Type,
         };
         if (!ok) throw new ArgumentException($"{value.GetType().Name} is not valid for {format}");
@@ -40,7 +45,7 @@ public sealed class SecsItem
 
     static (Type Type, int Size) Element(SecsFormat f) => f switch
     {
-        SecsFormat.B or SecsFormat.U1 => (typeof(byte), 1),
+        SecsFormat.B or SecsFormat.U1 or SecsFormat.C2 => (typeof(byte), 1),
         SecsFormat.Boolean => (typeof(bool), 1),
         SecsFormat.I1 => (typeof(sbyte), 1),
         SecsFormat.I2 => (typeof(short), 2),
@@ -53,6 +58,29 @@ public sealed class SecsItem
         SecsFormat.F8 => (typeof(double), 8),
         _ => throw new FormatException($"Unknown SECS format 0x{(byte)f:X2}"),
     };
+
+    /// <summary>Text of a C2 item when its character set is one shown as text, otherwise null.</summary>
+    public static string? C2Text(byte[] raw)
+    {
+        if (raw.Length < 2) return null;
+        Encoding? encoding = (raw[0] << 8 | raw[1]) switch
+        {
+            1 => Encoding.BigEndianUnicode, // UCS-2
+            2 => Encoding.UTF8,
+            3 => Encoding.ASCII,
+            4 => Encoding.Latin1,           // ISO 8859-1
+            // shortcut: other E5 character sets (Shift-JIS, EUC-KR, ...) are shown as hex, add their code pages when an equipment uses them.
+            _ => null,
+        };
+        return encoding?.GetString(raw, 2, raw.Length - 2);
+    }
+
+    // JIS-8 (JIS X 0201): half-width katakana 0xA1-0xDF is U+FF61-U+FF9F; every other byte maps 1:1 so nothing is lost.
+    static string JisDecode(byte[] d, int index, int count) =>
+        new(d.Skip(index).Take(count).Select(b => b is >= 0xA1 and <= 0xDF ? (char)(b + 0xFEC0) : (char)b).ToArray());
+
+    static byte[] JisEncode(string s) =>
+        s.Select(c => c is >= '｡' and <= 'ﾟ' ? (byte)(c - 0xFEC0) : c <= 'ÿ' ? (byte)c : (byte)'?').ToArray();
 
     // ---------- binary ----------
 
@@ -81,6 +109,7 @@ public sealed class SecsItem
     byte[] GetBytes()
     {
         if (Format == SecsFormat.A) return Encoding.Latin1.GetBytes((string)Value);
+        if (Format == SecsFormat.J) return JisEncode((string)Value);
         var a = (Array)Value;
         int size = Element(Format).Size;
         var r = new byte[Buffer.ByteLength(a)];
@@ -118,9 +147,9 @@ public sealed class SecsItem
         }
 
         if (p + len > d.Length) throw new FormatException("Item exceeds message length");
-        if (f == SecsFormat.A)
+        if (f is SecsFormat.A or SecsFormat.J)
         {
-            var s = Encoding.Latin1.GetString(d, p, len);
+            var s = f == SecsFormat.A ? Encoding.Latin1.GetString(d, p, len) : JisDecode(d, p, len);
             p += len;
             return new(f, s);
         }
@@ -159,8 +188,11 @@ public sealed class SecsItem
                 foreach (var item in Items) { item.ToSml(sb, indent + 1); sb.AppendLine(); }
                 sb.Append(' ', indent * 2).Append('>');
                 return;
-            case SecsFormat.A:
-                sb.Append("<A \"").Append((string)Value).Append("\">");
+            case SecsFormat.A or SecsFormat.J:
+                sb.Append('<').Append(Format).Append(" \"").Append((string)Value).Append("\">");
+                return;
+            case SecsFormat.C2 when C2Text((byte[])Value) is { } text:
+                sb.Append("<C2 \"").Append(text).Append("\">");
                 return;
             default:
                 sb.Append('<').Append(Format == SecsFormat.Boolean ? "BOOLEAN" : Format.ToString());
@@ -168,7 +200,7 @@ public sealed class SecsItem
                 {
                     sb.Append(' ').Append(v switch
                     {
-                        byte b when Format == SecsFormat.B => $"0x{b:X2}",
+                        byte b when Format is SecsFormat.B or SecsFormat.C2 => $"0x{b:X2}",
                         bool b => b ? "T" : "F",
                         IFormattable n => n.ToString(null, CultureInfo.InvariantCulture),
                         _ => v.ToString(),
@@ -213,7 +245,8 @@ public sealed class SecsItem
             return new(f, list);
         }
 
-        if (f == SecsFormat.A)
+        // text items: A, J, and C2 written as "text" (C2 text is sent as UCS-2; C2 written as bytes stays raw)
+        if (f is SecsFormat.A or SecsFormat.J || (f == SecsFormat.C2 && Peek(s, ref p) == '"'))
         {
             var sb = new StringBuilder();
             while (Peek(s, ref p) != '>')
@@ -225,7 +258,10 @@ public sealed class SecsItem
                 p = end + 1;
             }
             p++;
-            return A(sb.ToString());
+            var text = sb.ToString();
+            return f == SecsFormat.C2
+                ? new SecsItem(f, Ucs2CharSet.Concat(Encoding.BigEndianUnicode.GetBytes(text)).ToArray())
+                : new SecsItem(f, text);
         }
 
         var words = new List<string>();
@@ -236,7 +272,7 @@ public sealed class SecsItem
 
     static Array ParseValues(SecsFormat f, List<string> w) => f switch
     {
-        SecsFormat.B or SecsFormat.U1 => w.Select(x => checked((byte)Int(x))).ToArray(),
+        SecsFormat.B or SecsFormat.U1 or SecsFormat.C2 => w.Select(x => checked((byte)Int(x))).ToArray(),
         SecsFormat.Boolean => w.Select(x => x.ToUpperInvariant() switch
         {
             "T" or "TRUE" or "1" => true,

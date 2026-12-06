@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using log4net;
 using SECS_GEM_Host.Secs;
 using static SECS_GEM_Host.Secs.SecsItem;
 
@@ -10,6 +11,8 @@ namespace SECS_GEM_Host.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     const int MaxLogLines = 2000;
+    static readonly TimeSpan CommDelay = TimeSpan.FromSeconds(10); // E30 establish-communications retry delay
+    static readonly ILog FileLog = LogManager.GetLogger(typeof(MainViewModel));
 
     static readonly Dictionary<string, (byte S, byte F, string Sml)> Templates = new()
     {
@@ -27,6 +30,7 @@ public partial class MainViewModel : ObservableObject
     };
 
     readonly HsmsHost _host;
+    bool _establishing;
 
     [ObservableProperty] string ip = "127.0.0.1";
     [ObservableProperty] string port = "5000";
@@ -51,7 +55,7 @@ public partial class MainViewModel : ObservableObject
         _host.StateChanged += newState => OnUi(() =>
         {
             State = newState;
-            if (newState == "Selected") _ = TrySendAsync(new SecsMessage(1, 13, true, L()));
+            if (newState == "Selected") _ = EstablishCommunicationAsync();
         });
     }
 
@@ -112,15 +116,51 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     void ClearLog() => Log.Clear();
 
-    /// <summary>Default host replies to equipment-initiated primaries.</summary>
+    /// <summary>Host replies to equipment-initiated primaries (SEMI E5 / E30).</summary>
     static SecsMessage? HandlePrimary(SecsMessage m) => (m.S, m.F) switch
     {
-        (1, 1) => new(1, 2, false, L()),
-        (1, 13) => new(1, 14, false, L(B(0), L())),   // COMMACK 0
-        (5, 1) => new(5, 2, false, B(0)),              // ACKC5 0
-        (6, 11) => new(6, 12, false, B(0)),            // ACKC6 0
-        _ => new(m.S, 0, false, null),                 // SxF0 abort for anything unhandled
+        (1, 1) => new(1, 2, false, L()),                                        // host answers with an empty list
+        (1, 13) => new(1, 14, false, L(B(0), L())),                            // COMMACK 0
+        // shortcut: always the 16-char TIME (yyyyMMddHHmmsscc), send "yyMMddHHmmss" instead if the equipment's TimeFormat EC is 0.
+        (2, 17) => new(2, 18, false, A(DateTime.Now.ToString("yyyyMMddHHmmssff"))),
+        (2, 25) => new(2, 26, false, m.Body),                                   // loopback diagnostic: echo the data
+        (5, 1) => new(5, 2, false, B(0)),                                       // ACKC5 0
+        (5, 9) or (5, 11) or (5, 15) => new(5, (byte)(m.F + 1), false, null),  // exception notify confirms (header only)
+        (6, 1) or (6, 3) or (6, 9) or (6, 11) or (6, 13) => new(6, (byte)(m.F + 1), false, B(0)), // ACKC6 0
+        (6, 5) => new(6, 6, false, B(0)),                                       // GRANT6 0: multi-block send permitted
+        (7, 1) => new(7, 2, false, B(5)),                                       // PPGNT 5: host stores no process programs
+        (7, 3) => new(7, 4, false, B(1)),                                       // ACKC7 1: permission not granted
+        (7, 5) => new(7, 6, false, L()),                                        // empty list: process program request denied
+        (7, 27) => new(7, 28, false, null),                                     // header only
+        (10, 1) => new(10, 2, false, B(0)),                                     // ACKC10 0: the text is shown in the log
+        _ => new(m.S, 0, false, null),                                          // SxF0 abort (E5) for streams the host does not handle
     };
+
+    // E30: repeat S1F13 every CommDelay until the equipment answers COMMACK 0
+    async Task EstablishCommunicationAsync()
+    {
+        if (_establishing) return;
+        _establishing = true;
+        try
+        {
+            while (_host.IsSelected)
+            {
+                try
+                {
+                    var reply = await _host.SendAsync(new SecsMessage(1, 13, true, L()));
+                    if (reply?.Body is { Format: SecsFormat.L } body && body.Items is [{ Value: byte[] and [0] }, ..])
+                    {
+                        AddLog("Communication established (COMMACK 0)");
+                        return;
+                    }
+                    AddLog($"S1F13 not accepted, retrying in {CommDelay.TotalSeconds:0}s");
+                }
+                catch (Exception ex) { AddLog($"S1F13 failed: {ex.Message}"); }
+                await Task.Delay(CommDelay);
+            }
+        }
+        finally { _establishing = false; }
+    }
 
     async Task TrySendAsync(SecsMessage m)
     {
@@ -130,6 +170,7 @@ public partial class MainViewModel : ObservableObject
 
     void AddLog(string text)
     {
+        FileLog.Info(text); // every UI log line (incl. HsmsHost SEND/RECV) also goes to logs\yyyy-MM-dd.log
         var line = $"{DateTime.Now:HH:mm:ss.fff} {text}";
         OnUi(() =>
         {
