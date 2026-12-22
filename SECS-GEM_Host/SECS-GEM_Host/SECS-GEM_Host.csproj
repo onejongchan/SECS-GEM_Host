@@ -16,6 +16,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\SECS-GEM_Library\SecsGem\SecsGem.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="log4net.config" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

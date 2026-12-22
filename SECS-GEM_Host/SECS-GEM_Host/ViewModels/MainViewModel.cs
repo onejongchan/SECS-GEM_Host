@@ -3,14 +3,14 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using log4net;
-using SECS_GEM_Host.Secs;
-using static SECS_GEM_Host.Secs.SecsItem;
+using SecsGem;
+using SECS_GEM_Host.Services;
+using static SecsGem.Item;
 
 namespace SECS_GEM_Host.ViewModels;
 
 public partial class MainViewModel : ObservableObject
 {
-    const int MaxLogLines = 2000;
     static readonly TimeSpan CommDelay = TimeSpan.FromSeconds(10); // E30 establish-communications retry delay
     static readonly ILog FileLog = LogManager.GetLogger(typeof(MainViewModel));
 
@@ -29,13 +29,14 @@ public partial class MainViewModel : ObservableObject
             "<L\n  <A \"START\">               * RCMD\n  <L\n    <L\n      <A \"LOTID\">         * CPNAME\n      <A \"LOT001\">        * CPVAL\n    >\n  >\n>"),
     };
 
-    readonly HsmsHost _host;
+    readonly HsmsConnection _host;
+    readonly UiLogAppender _log;
     bool _establishing;
 
     [ObservableProperty] string ip = "127.0.0.1";
     [ObservableProperty] string port = "5000";
     [ObservableProperty] string deviceId = "0";
-    [ObservableProperty] string state = "Disconnected";
+    [ObservableProperty] string state = nameof(HsmsState.NotConnected);
     [ObservableProperty] string s = "";
     [ObservableProperty] string f = "";
     [ObservableProperty] bool w = true;
@@ -46,22 +47,24 @@ public partial class MainViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand))]
     bool isRunning;
 
-    public MainViewModel(HsmsHost host, VidQueryViewModel vidQuery)
+    public MainViewModel(HsmsConnection host, VidQueryViewModel vidQuery, UiLogAppender log)
     {
         _host = host;
+        _log = log;
         VidQuery = vidQuery;
-        _host.Log += AddLog;
-        _host.PrimaryHandler = HandlePrimary;
-        _host.StateChanged += newState => OnUi(() =>
+        _host.PrimaryMessageReceived += OnPrimary;
+        _host.StateChanged += (_, newState) => OnUi(() =>
         {
-            State = newState;
-            if (newState == "Selected") _ = EstablishCommunicationAsync();
+            State = newState.ToString();
+            if (newState == HsmsState.Selected) _ = EstablishCommunicationAsync();
         });
     }
 
     public VidQueryViewModel VidQuery { get; }
     public IEnumerable<string> TemplateNames => Templates.Keys;
-    public ObservableCollection<string> Log { get; } = new();
+
+    /// <summary>라이브러리 로그와 AddLog가 UiLogAppender를 거쳐 여기에 쌓인다.</summary>
+    public ObservableCollection<string> Log => _log.Lines;
 
     partial void OnSelectedTemplateChanged(string? value)
     {
@@ -84,7 +87,10 @@ public partial class MainViewModel : ObservableObject
             AddLog("Port(1~65535) / Device ID(0~32767) 값을 확인하세요.");
             return;
         }
-        _host.Start(Ip.Trim(), portNo, id);
+        _host.Options.IpAddress = Ip.Trim();
+        _host.Options.Port = portNo;
+        _host.Options.DeviceId = id;
+        _host.Start();
         IsRunning = true;
     }
 
@@ -103,7 +109,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var body = string.Join("\n", Sml.Split('\n').Select(StripComment));
-            msg = new SecsMessage(byte.Parse(S), byte.Parse(F), W, ParseSml(body));
+            msg = new SecsMessage(byte.Parse(S), byte.Parse(F), W, string.IsNullOrWhiteSpace(body) ? null : Item.Parse(body));
         }
         catch (Exception ex)
         {
@@ -116,24 +122,34 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     void ClearLog() => Log.Clear();
 
+    // async void 이벤트 처리기: 예외가 밖으로 나가면 프로세스가 죽으니 여기서 로그로 남긴다
+    async void OnPrimary(object? sender, PrimaryMessageEventArgs e)
+    {
+        try
+        {
+            if (e.Message.ReplyExpected) await e.ReplyAsync(HandlePrimary(e.Message));
+        }
+        catch (Exception ex) { AddLog($"{e.Message.Name} 회신 실패: {ex.Message}"); }
+    }
+
     /// <summary>Host replies to equipment-initiated primaries (SEMI E5 / E30).</summary>
-    static SecsMessage? HandlePrimary(SecsMessage m) => (m.S, m.F) switch
+    static SecsMessage HandlePrimary(SecsMessage m) => (m.Stream, m.Function) switch
     {
         (1, 1) => new(1, 2, false, L()),                                        // host answers with an empty list
         (1, 13) => new(1, 14, false, L(B(0), L())),                            // COMMACK 0
         // shortcut: always the 16-char TIME (yyyyMMddHHmmsscc), send "yyMMddHHmmss" instead if the equipment's TimeFormat EC is 0.
         (2, 17) => new(2, 18, false, A(DateTime.Now.ToString("yyyyMMddHHmmssff"))),
-        (2, 25) => new(2, 26, false, m.Body),                                   // loopback diagnostic: echo the data
+        (2, 25) => new(2, 26, false, m.Item),                                   // loopback diagnostic: echo the data
         (5, 1) => new(5, 2, false, B(0)),                                       // ACKC5 0
-        (5, 9) or (5, 11) or (5, 15) => new(5, (byte)(m.F + 1), false, null),  // exception notify confirms (header only)
-        (6, 1) or (6, 3) or (6, 9) or (6, 11) or (6, 13) => new(6, (byte)(m.F + 1), false, B(0)), // ACKC6 0
+        (5, 9) or (5, 11) or (5, 15) => new(5, (byte)(m.Function + 1), false), // exception notify confirms (header only)
+        (6, 1) or (6, 3) or (6, 9) or (6, 11) or (6, 13) => new(6, (byte)(m.Function + 1), false, B(0)), // ACKC6 0
         (6, 5) => new(6, 6, false, B(0)),                                       // GRANT6 0: multi-block send permitted
         (7, 1) => new(7, 2, false, B(5)),                                       // PPGNT 5: host stores no process programs
         (7, 3) => new(7, 4, false, B(1)),                                       // ACKC7 1: permission not granted
         (7, 5) => new(7, 6, false, L()),                                        // empty list: process program request denied
-        (7, 27) => new(7, 28, false, null),                                     // header only
+        (7, 27) => new(7, 28, false),                                           // header only
         (10, 1) => new(10, 2, false, B(0)),                                     // ACKC10 0: the text is shown in the log
-        _ => new(m.S, 0, false, null),                                          // SxF0 abort (E5) for streams the host does not handle
+        _ => new(m.Stream, 0, false),                                           // SxF0 abort (E5) for streams the host does not handle
     };
 
     // E30: repeat S1F13 every CommDelay until the equipment answers COMMACK 0
@@ -143,12 +159,13 @@ public partial class MainViewModel : ObservableObject
         _establishing = true;
         try
         {
-            while (_host.IsSelected)
+            while (_host.State == HsmsState.Selected)
             {
                 try
                 {
                     var reply = await _host.SendAsync(new SecsMessage(1, 13, true, L()));
-                    if (reply?.Body is { Format: SecsFormat.L } body && body.Items is [{ Value: byte[] and [0] }, ..])
+                    if (reply?.Item is { Format: SecsFormat.L, Count: > 0 } body
+                        && body[0] is { Format: SecsFormat.B or SecsFormat.U1, Count: 1 } commack && commack.GetValue<byte>() == 0)
                     {
                         AddLog("Communication established (COMMACK 0)");
                         return;
@@ -165,21 +182,13 @@ public partial class MainViewModel : ObservableObject
     async Task TrySendAsync(SecsMessage m)
     {
         try { await _host.SendAsync(m); }
-        catch (Exception ex) { AddLog($"SEND S{m.S}F{m.F} failed: {ex.Message}"); }
+        catch (Exception ex) { AddLog($"SEND {m.Name} failed: {ex.Message}"); }
     }
 
-    void AddLog(string text)
-    {
-        FileLog.Info(text); // every UI log line (incl. HsmsHost SEND/RECV) also goes to logs\yyyy-MM-dd.log
-        var line = $"{DateTime.Now:HH:mm:ss.fff} {text}";
-        OnUi(() =>
-        {
-            Log.Add(line);
-            if (Log.Count > MaxLogLines) Log.RemoveAt(0);
-        });
-    }
+    // log4net 한 길로: 파일(logs\yyyy-MM-dd.log)과 화면(UiLogAppender)에 같이 남는다
+    static void AddLog(string text) => FileLog.Info(text);
 
-    // HsmsHost raises events on socket threads; bound collections must change on the UI thread
+    // the library raises events on a background thread; bound properties must change on the UI thread
     static void OnUi(Action action) => Application.Current.Dispatcher.InvokeAsync(action);
 
     // "* ..." outside quotes is a comment in the editor
