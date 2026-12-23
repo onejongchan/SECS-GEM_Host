@@ -100,9 +100,9 @@ public sealed partial class HistoryViewModel : ObservableObject
         Line("단계", "종류", "결과", "설명", "시작", "초");
         foreach (var s in run.Steps) Line(s.StepId, Options.KindText(s.Kind), s.Outcome, s.Detail, s.Started.ToString("HH:mm:ss.fff"), s.Seconds.ToString("0.000", CultureInfo.InvariantCulture));
         csv.AppendLine();
-        Line("판정 단계", "조건", "실제값", "비교", "기준값", "결과", "차이");
+        Line("판정 단계", "조건", "실제값", "비교", "기준값", "결과", "설명");
         foreach (var s in run.Steps)
-            foreach (var j in s.Judgements) Line(s.StepId, j.Condition, j.Actual, ScenarioText.Symbol(j.Op), j.Expected, j.Passed ? "참" : "거짓", j.Note);
+            foreach (var j in s.Judgements) Line(s.StepId, j.Condition, j.Actual, ScenarioText.Symbol(j.Op), j.Expected, j.Passed ? "참" : "거짓", j.Reason());
         csv.AppendLine();
         Line("시간", "단계", "방향", "메시지", "값", "결과");
         foreach (var e in run.Log) Line(e.Time.ToString("HH:mm:ss.fff"), e.StepId, e.Sent ? "송신" : "수신", e.Message, e.Data, e.Result);
@@ -146,14 +146,19 @@ public sealed partial class HistoryViewModel : ObservableObject
         Rows.Add(new CompareRow("결과", "판정", a == null ? "" : Options.OutcomeText(a.Outcome), Options.OutcomeText(b.Outcome), a != null && a.Outcome != b.Outcome ? "다름" : ""));
         Rows.Add(new CompareRow("결과", "걸린 시간", a == null ? "" : Options.Duration(a.Seconds), Options.Duration(b.Seconds), ""));
 
-        var order = (b.Snapshot?.Steps.Select(s => s.Id) ?? Enumerable.Empty<string>())
-            .Concat(b.Steps.Select(s => s.StepId)).Concat(a?.Steps.Select(s => s.StepId) ?? Enumerable.Empty<string>()).Distinct();
-        foreach (var id in order)
+        // 두 실행 사이에 단계를 넣거나 옮겨 번호가 바뀌었어도 같은 단계끼리 견준다
+        static string Key(RunRecord run, string id) => run.Snapshot?.Find(id)?.Key ?? id;
+        var (was, now) = (a?.Steps.ToLookup(s => Key(a, s.StepId)), b.Steps.ToLookup(s => Key(b, s.StepId)));
+        var order = (b.Snapshot?.Steps.Select(s => s.Key) ?? Enumerable.Empty<string>())
+            .Concat(now.Select(g => g.Key)).Concat(was?.Select(g => g.Key) ?? Enumerable.Empty<string>()).Distinct();
+        foreach (var key in order)
         {
-            var (ra, rb) = (a?.Last(id), b.Last(id));
+            var (ra, rb) = (was?[key].LastOrDefault(), now[key].LastOrDefault());
             if (ra == null && rb == null) continue;
             string ta = a == null ? "" : StepText(ra), tb = StepText(rb);
-            Rows.Add(new CompareRow("단계", $"{id} {Options.KindText((rb ?? ra)!.Kind)}", ta, tb, a != null && ra?.Outcome != rb?.Outcome ? "경로 다름" : ""));
+            string? before = ra?.StepId, id = rb?.StepId ?? b.Snapshot?.Steps.Find(s => s.Key == key)?.Id;
+            string number = before == null || before == id ? id! : id == null ? $"(기준 {before})" : $"{id} (기준 {before})";
+            Rows.Add(new CompareRow("단계", $"{number} {Options.KindText((rb ?? ra)!.Kind)}", ta, tb, a != null && ra?.Outcome != rb?.Outcome ? "경로 다름" : ""));
         }
 
         var changed = new List<string>();
@@ -176,15 +181,16 @@ public sealed partial class HistoryViewModel : ObservableObject
         Conclusion = Brief(b) + (a == null ? "" : "\n기준 " + Brief(a)) + (changed.Count == 0 ? "" : $"\n값이 다른 변수: {string.Join(", ", changed)}");
     }
 
-    static string StepText(StepResult? r) => r == null ? "실행 안 됨" : (r.Kind, r.Outcome) switch
-    {
-        (StepKind.If, StepOutcome.Passed) => "참",
-        (StepKind.If, _) => "거짓",
-        (_, StepOutcome.Passed) => "성공",
-        (_, StepOutcome.Branched) => "실패 경로",
-        (_, StepOutcome.Failed) => "실패",
-        _ => "실행 중",
-    } + (r.Judgements.Count > 0 ? $" ({string.Join(", ", r.Judgements.Select(j => $"{j.Left} = {j.Actual}").Distinct())})" : "");
+    static string StepText(StepResult? r) => r == null ? "실행 안 됨" : string.Join(", ", r.Judgements.Select(j => j.Value()).Prepend(r.Code).Where(text => text.Length > 0).Distinct()
+        .Prepend((r.Kind, r.Outcome) switch
+        {
+            (StepKind.If, StepOutcome.Passed) => "참",
+            (StepKind.If, _) => "거짓",
+            (_, StepOutcome.Passed) => "성공",
+            (_, StepOutcome.Branched) => "실패 경로",
+            (_, StepOutcome.Failed) => "실패",
+            _ => "실행 중",
+        }));
 
     static string Signed(decimal value) => (value > 0 ? "+" : "") + value.ToString("0.##########", CultureInfo.InvariantCulture);
 

@@ -70,19 +70,19 @@ public static class SampleProject
             Steps =
             {
                 Send("01", "S1F13 통신 확립 요청", "02", "통신 확립 요청"),
-                Wait("02", "S1F14", "03", "99", "COMMACK 0 확인", Cond("{1}", CompareOp.Equal, "0")),
+                Wait("02", "S1F14", "03", "14", "COMMACK 0 확인", Cond("{1}", CompareOp.Equal, "0")),
                 Send("03", "S2F33 리포트 모두 삭제", "04"),
-                Wait("04", "S2F34", "05", "99", "DRACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
+                Wait("04", "S2F34", "05", "14", "DRACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
                 Send("05", "S2F33 리포트 1 정의", "06"),
-                Wait("06", "S2F34", "07", "99", "DRACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
+                Wait("06", "S2F34", "07", "14", "DRACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
                 Send("07", "S2F35 이벤트 310·315 ← 리포트 1", "08"),
-                Wait("08", "S2F36", "09", "99", "LRACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
+                Wait("08", "S2F36", "09", "14", "LRACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
                 Send("09", "S2F37 모든 이벤트 보고 켜기", "10"),
-                Wait("10", "S2F38", "11", "99", "ERACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
+                Wait("10", "S2F38", "11", "14", "ERACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
                 Send("11", "S1F17 온라인 요청", "12"),
-                Wait("12", "S1F18", "13", "99", "ONLACK 0 또는 2", Cond("{0}", CompareOp.Equal, "0"), Cond("{0}", CompareOp.Equal, "2")).Or(),
+                Wait("12", "S1F18", "13", "14", "ONLACK 0 또는 2", Cond("{0}", CompareOp.Equal, "0"), Cond("{0}", CompareOp.Equal, "2")).Or(),
                 End("13", EndResult.Pass, "초기화 완료"),
-                End("99", EndResult.Fail, "장비가 거절함"),
+                End("14", EndResult.Fail, "장비가 거절함"),
             },
         };
         yield return new Scenario
@@ -93,15 +93,15 @@ public static class SampleProject
             Steps =
             {
                 Send("01", "S2F15 온도 설정값", "02", "온도 설정값 보내기"),
-                Wait("02", "S2F16", "03", "97", "EAC 0 확인", Cond("{0}", CompareOp.Equal, "0")),
+                Wait("02", "S2F16", "03", "08", "EAC 0 확인", Cond("{0}", CompareOp.Equal, "0")),
                 Send("03", "S2F41 START / 기본", "04", "공정 시작 명령"),
-                Wait("04", "S2F42", "05", "97", "HCACK 0 또는 4", Cond("{1}", CompareOp.Equal, "0"), Cond("{1}", CompareOp.Equal, "4")).Or(),
-                Wait("05", "S6F11", "06", "98", "공정 시작 이벤트 310", Cond("{2}", CompareOp.Equal, "310")).Timeout(10).Capture(Var("Temp", "{3.1.2.3}"), Var("ProcessState", "{3.1.2.1}")),
-                If("06", "07", "08", "챔버 온도가 범위 안인가?", Cond("{Temp}", CompareOp.GreaterOrEqual, "{TempMin}"), Cond("{Temp}", CompareOp.LessOrEqual, "{TempMax}")),
+                Wait("04", "S2F42", "05", "08", "HCACK 0 또는 4", Cond("{1}", CompareOp.Equal, "0"), Cond("{1}", CompareOp.Equal, "4")).Or(),
+                Wait("05", "S6F11", "06", "09", "공정 시작 이벤트 310", Cond("{2}", CompareOp.Equal, "310")).Timeout(10).Capture(Var("Temp", "{3.1.2.3}"), Var("ProcessState", "{3.1.2.1}")),
+                If("06", "07", "10", "챔버 온도가 범위 안인가?", Cond("{Temp}", CompareOp.GreaterOrEqual, "{TempMin}"), Cond("{Temp}", CompareOp.LessOrEqual, "{TempMax}")),
                 End("07", EndResult.Pass, "온도 정상"),
-                End("08", EndResult.Fail, "온도 범위 벗어남"),
-                End("97", EndResult.Fail, "응답 오류 (거절·T3 초과)"),
-                End("98", EndResult.Fail, "이벤트 미수신 (리포트 연결 확인)"),
+                End("08", EndResult.Fail, "응답 오류 (거절·T3 초과)"),
+                End("09", EndResult.Fail, "이벤트 미수신 (리포트 연결 확인)"),
+                End("10", EndResult.Fail, "온도 범위 벗어남"),
             },
         };
         yield return new Scenario
@@ -112,13 +112,13 @@ public static class SampleProject
             Steps =
             {
                 Send("01", "S7F1 레시피 전송 문의", "02"),
-                Wait("02", "S7F2", "03", "99", "PPGNT 0 또는 1", Cond("{0}", CompareOp.Equal, "0"), Cond("{0}", CompareOp.Equal, "1")).Or(),
+                Wait("02", "S7F2", "03", "08", "PPGNT 0 또는 1", Cond("{0}", CompareOp.Equal, "0"), Cond("{0}", CompareOp.Equal, "1")).Or(),
                 Send("03", "S7F3 레시피 전송", "04"),
-                Wait("04", "S7F4", "05", "99", "ACKC7 0 확인", Cond("{0}", CompareOp.Equal, "0")),
-                Wait("05", "S6F11", "06", "99", "레시피 변경 이벤트 321", Cond("{2}", CompareOp.Equal, "321")).Timeout(10),
+                Wait("04", "S7F4", "05", "08", "ACKC7 0 확인", Cond("{0}", CompareOp.Equal, "0")),
+                Wait("05", "S6F11", "06", "08", "레시피 변경 이벤트 321", Cond("{2}", CompareOp.Equal, "321")).Timeout(10),
                 Send("06", "S6F12 이벤트 확인", "07"),
                 End("07", EndResult.Pass, "전송 완료"),
-                End("99", EndResult.Fail, "전송 실패"),
+                End("08", EndResult.Fail, "전송 실패"),
             },
         };
         yield return new Scenario
@@ -129,14 +129,14 @@ public static class SampleProject
             Steps =
             {
                 Send("01", "S2F41 START / 기본", "02", "START 명령"),
-                Wait("02", "S2F42", "03", "97", "HCACK 0 확인", Cond("{1}", CompareOp.Equal, "0")),
-                Wait("03", "S6F11", "04", "98", "Kerf 검사 이벤트 (CEID 8)", Cond("{2}", CompareOp.Equal, "8")).Timeout(10).Capture(Var("KerfWidth", "{3.1.2.3}")),
+                Wait("02", "S2F42", "03", "07", "HCACK 0 확인", Cond("{1}", CompareOp.Equal, "0")),
+                Wait("03", "S6F11", "04", "08", "Kerf 검사 이벤트 (CEID 8)", Cond("{2}", CompareOp.Equal, "8")).Timeout(10).Capture(Var("KerfWidth", "{3.1.2.3}")),
                 Send("04", "S6F12 이벤트 확인", "05", "ACKC6 0 회신"),
-                If("05", "06", "07", "Kerf 폭이 범위 안인가? (mm)", Cond("{KerfWidth}", CompareOp.GreaterOrEqual, "{KerfMin}"), Cond("{KerfWidth}", CompareOp.LessOrEqual, "{KerfMax}")),
+                If("05", "06", "09", "Kerf 폭이 범위 안인가? (mm)", Cond("{KerfWidth}", CompareOp.GreaterOrEqual, "{KerfMin}"), Cond("{KerfWidth}", CompareOp.LessOrEqual, "{KerfMax}")),
                 End("06", EndResult.Pass, "Kerf 정상"),
-                End("07", EndResult.Fail, "Kerf 범위 초과"),
-                End("97", EndResult.Fail, "응답 오류 (T3 초과·거부)"),
-                End("98", EndResult.Fail, "이벤트 미수신 (10초)"),
+                End("07", EndResult.Fail, "응답 오류 (T3 초과·거부)"),
+                End("08", EndResult.Fail, "이벤트 미수신 (10초)"),
+                End("09", EndResult.Fail, "Kerf 범위 초과"),
             },
         };
         yield return new Scenario
@@ -146,12 +146,12 @@ public static class SampleProject
             Description = "장비 역할: 호스트의 START에 HCACK 0으로 회신하고 Kerf 검사 이벤트를 보낸다. 보낼 S6F11을 [Z1 정상]으로 바꾸면 호스트 쪽이 PASS.",
             Steps =
             {
-                Wait("01", "S2F41", "02", "99", "호스트의 START 명령", Cond("{1}", CompareOp.Equal, "START")),
+                Wait("01", "S2F41", "02", "06", "호스트의 START 명령", Cond("{1}", CompareOp.Equal, "START")),
                 Send("02", "S2F42 명령 수락", "03", "HCACK 0 회신"),
                 Send("03", "S6F11 Kerf Check End / Z1 상한 초과", "04", "Kerf 검사 결과 보고"),
-                Wait("04", "S6F12", "05", "99", "ACKC6 0 확인", Cond("{0}", CompareOp.Equal, "0")),
+                Wait("04", "S6F12", "05", "06", "ACKC6 0 확인", Cond("{0}", CompareOp.Equal, "0")),
                 End("05", EndResult.Pass, "모의 응답 완료"),
-                End("99", EndResult.Fail, "호스트 응답 이상"),
+                End("06", EndResult.Fail, "호스트 응답 이상"),
             },
         };
     }

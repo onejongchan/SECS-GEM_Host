@@ -72,6 +72,7 @@
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Outcome}" Value="Passed">
                     <Setter TargetName="outcome" Property="Foreground" Value="{StaticResource PassBrush}"/>
+                    <Setter TargetName="note" Property="Foreground" Value="{StaticResource PassBrush}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Outcome}" Value="Branched">
                     <Setter TargetName="outcome" Property="Foreground" Value="{StaticResource FailBrush}"/>
@@ -82,7 +83,6 @@
                 <DataTrigger Binding="{Binding InRange}" Value="True">
                     <Setter TargetName="marker" Property="Fill" Value="{StaticResource PassBrush}"/>
                     <Setter TargetName="actual" Property="Foreground" Value="{StaticResource PassBrush}"/>
-                    <Setter TargetName="note" Property="Foreground" Value="{StaticResource PassBrush}"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -109,8 +109,8 @@
                     <RadioButton GroupName="ScenarioView" Style="{StaticResource ToolToggle}" Content="실행 화면" IsChecked="{Binding EditorChecked, Converter={StaticResource Not}}"/>
                     <Rectangle Style="{StaticResource ToolLine}"/>
                     <Button Style="{StaticResource Tool}" Content="검사" Command="{Binding CheckCommand}" ToolTip="실행하기 전에 흐름도의 문제를 찾습니다"/>
-                    <Button Style="{StaticResource Tool}" Content="저장" Command="{Binding SaveCommand}"/>
-                    <Button Style="{StaticResource Tool}" Content="되돌리기" Command="{Binding RevertCommand}" IsEnabled="{Binding IsDirty}" ToolTip="마지막으로 저장한 상태로"/>
+                    <Button Style="{StaticResource Tool}" Content="저장" Command="{Binding SaveCommand}" ToolTip="Ctrl+S"/>
+                    <Button Style="{StaticResource Tool}" Content="되돌리기" Command="{Binding RevertCommand}" IsEnabled="{Binding IsDirty}" ToolTip="마지막으로 저장한 상태로 (하나씩 취소하려면 Ctrl+Z)"/>
                     <Rectangle Style="{StaticResource ToolLine}"/>
                     <Button Style="{StaticResource Tool}" Tag="{StaticResource RunIcon}" Content="실행" Command="{Binding RunScenarioCommand}" ToolTip="저장하고 처음부터 실행합니다"/>
                     <Button Style="{StaticResource Tool}" Tag="{StaticResource StepIcon}" Content="한 단계" Command="{Binding StepOnceCommand}" ToolTip="단계 하나를 실행하고 멈춥니다"/>
@@ -142,6 +142,16 @@
                     </Border>
                     <ListBox ItemsSource="{Binding List}" SelectedItem="{Binding Selected}" IsSynchronizedWithCurrentItem="False" BorderThickness="0"
                              AutomationProperties.Name="시나리오 목록" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.InputBindings>
+                            <KeyBinding Key="Delete" Command="{Binding DeleteScenarioCommand}"/>
+                        </ListBox.InputBindings>
+                        <ListBox.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="새로" Command="{Binding NewScenarioCommand}"/>
+                                <MenuItem Header="복사" Command="{Binding DuplicateCommand}"/>
+                                <MenuItem Header="삭제" InputGestureText="Delete" Command="{Binding DeleteScenarioCommand}"/>
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
                         <ListBox.GroupStyle>
                             <GroupStyle>
                                 <GroupStyle.HeaderTemplate>
@@ -224,7 +234,7 @@
                                 <DataGridTextColumn Header="비교" Binding="{Binding Op}" Width="42"/>
                                 <DataGridTextColumn Header="기준값" Binding="{Binding Expected}" Width="120"/>
                                 <DataGridTextColumn Header="결과" Binding="{Binding ResultText}" Width="42"/>
-                                <DataGridTextColumn Header="차이" Binding="{Binding Note}" Width="200"/>
+                                <DataGridTextColumn Header="설명" Binding="{Binding Note}" Width="220" ElementStyle="{StaticResource LongText}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </TabItem>
@@ -289,25 +299,20 @@
 
                             <!-- 편집: 단계 추가 -->
                             <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}" Padding="8,1,2,1" Visibility="{Binding IsEditing, Converter={StaticResource Visible}}">
-                                <DockPanel ToolTip="고른 단계 뒤에 넣습니다. 종료 단계를 골랐으면 그 앞에, 고른 단계가 없으면 끝에 넣습니다.">
+                                <DockPanel ToolTip="누르면 고른 단계 뒤에 넣습니다. 종료 단계를 골랐으면 그 앞에, 고른 단계가 없으면 끝에 넣습니다. 흐름도의 선 위로 끌어 놓으면 그 자리에 들어갑니다.">
                                     <TextBlock Text="단계 추가" VerticalAlignment="Top" Margin="0,5,6,0"/>
                                     <CheckBox DockPanel.Dock="Right" Height="24" VerticalAlignment="Top" Margin="8,0,6,0" AutomationProperties.AutomationId="AddToElse"
                                               Content="{Binding StepEditor.AddToElseLabel, FallbackValue=실패 쪽에 추가}" IsChecked="{Binding StepEditor.AddToElse, FallbackValue=False}"
                                               IsEnabled="{Binding StepEditor.HasElse, FallbackValue=False}" ToolTipService.ShowOnDisabled="True"
                                               ToolTip="고른 단계가 거짓이거나 실패일 때 가는 쪽(오른쪽)에 넣습니다. 비어 있던 쪽에 송신, 대기, 지연, 변수 설정을 넣으면 FAIL 종료도 함께 넣습니다. IF 조건, 메시지 송신, 수신 대기를 골랐을 때 쓸 수 있습니다."/>
-                                    <ItemsControl ItemsSource="{Binding Palette}" Focusable="False">
+                                    <ItemsControl ItemsSource="{Binding Palette}" Focusable="False" PreviewMouseLeftButtonDown="PressKind" PreviewMouseMove="DragKind">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Button Style="{StaticResource Tool}" AutomationProperties.Name="{Binding Text}" CommandParameter="{Binding Value}"
-                                                        Command="{Binding DataContext.AddStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Path Data="{Binding Shape}" Fill="White" Stroke="Black" Width="24" Height="13" Margin="0,1,5,0"/>
-                                                        <TextBlock Text="{Binding Text}"/>
-                                                    </StackPanel>
-                                                </Button>
+                                                <Button Style="{StaticResource Tool}" Content="{Binding}" AutomationProperties.Name="{Binding Text}" CommandParameter="{Binding Value}"
+                                                        Command="{Binding DataContext.AddStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -345,7 +350,7 @@
                                 </DockPanel>
                             </Border>
 
-                            <v:FlowChart DataContext="{Binding Flow}"/>
+                            <v:FlowChart/>
                         </DockPanel>
                     </Border>
                     <GridSplitter Grid.Column="1"/>

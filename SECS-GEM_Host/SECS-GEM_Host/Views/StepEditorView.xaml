@@ -5,7 +5,7 @@
     <DockPanel>
         <Border Style="{StaticResource Caption}">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="단계 삭제" Command="{Binding DeleteCommand}"/>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="단계 삭제" Command="{Binding DeleteCommand}" ToolTip="앞뒤 단계는 이어 줍니다 (흐름도에서 Delete)"/>
                 <TextBlock Style="{StaticResource CaptionText}" Text="{Binding Header}" AutomationProperties.AutomationId="StepHeader"/>
             </DockPanel>
         </Border>
@@ -61,13 +61,11 @@
                     <Border Style="{StaticResource Section}"><TextBlock Style="{StaticResource CaptionText}" Text="다음 단계"/></Border>
                     <DockPanel Style="{StaticResource Field}">
                         <TextBlock Style="{StaticResource FieldLabel}" Width="92" Text="{Binding NextLabel}"/>
-                        <ComboBox ItemsSource="{Binding Targets}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding NextTarget}" AutomationProperties.Name="다음 단계"
-                                  ToolTip="여기서 끝이면 PASS"/>
+                        <ComboBox ItemsSource="{Binding NextTargets}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding NextTarget}" AutomationProperties.Name="다음 단계"/>
                     </DockPanel>
                     <DockPanel Style="{StaticResource Field}" Visibility="{Binding HasElse, Converter={StaticResource Visible}}">
                         <TextBlock Style="{StaticResource FieldLabel}" Width="92" Text="{Binding ElseLabel}"/>
-                        <ComboBox ItemsSource="{Binding Targets}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding ElseTarget}" AutomationProperties.Name="실패 단계"
-                                  ToolTip="여기서 끝이면 FAIL"/>
+                        <ComboBox ItemsSource="{Binding ElseTargets}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding ElseTarget}" AutomationProperties.Name="실패 단계"/>
                     </DockPanel>
                 </StackPanel>
 
@@ -79,9 +77,10 @@
                             <TextBlock Style="{StaticResource CaptionText}" Text="조건"/>
                         </DockPanel>
                     </Border>
+                    <!-- 한 묶음으로 두지 않는다: 다른 단계를 고르면 한쪽이 켜지면서 앞 단계의 다른 쪽을 꺼 버린다. 둘은 Any로 맞춰진다 -->
                     <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
-                        <RadioButton Content="모두 맞으면 참" IsChecked="{Binding Any, Converter={StaticResource Not}}" GroupName="AndOr" Margin="0,0,14,0"/>
-                        <RadioButton Content="하나라도 맞으면 참" IsChecked="{Binding Any}" GroupName="AndOr"/>
+                        <RadioButton Content="모두 맞으면 참" IsChecked="{Binding Any, Converter={StaticResource Not}}" GroupName="And" Margin="0,0,14,0"/>
+                        <RadioButton Content="하나라도 맞으면 참" IsChecked="{Binding Any}" GroupName="Or"/>
                     </StackPanel>
                     <ItemsControl ItemsSource="{Binding Conditions}" Focusable="False">
                         <ItemsControl.ItemTemplate>

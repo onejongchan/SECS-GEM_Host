@@ -43,7 +43,7 @@
                         <TextBlock Text="초" VerticalAlignment="Center" Margin="6,0,0,0"/>
                     </DockPanel>
                     <DockPanel Margin="110,8,0,0">
-                        <Button Content="저장" Width="70" Margin="0" VerticalAlignment="Top" Command="{Binding SaveCommand}"/>
+                        <Button Content="저장" Width="70" Margin="0" VerticalAlignment="Top" Command="{Binding SaveCommand}" ToolTip="Ctrl+S"/>
                         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0,0,0" AutomationProperties.AutomationId="SettingsStatus"/>
                     </DockPanel>
                 </StackPanel>

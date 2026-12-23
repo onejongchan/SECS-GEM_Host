@@ -14,6 +14,9 @@
         <DataTemplate DataType="{x:Type vm:VidQueryViewModel}"><v:VidQueryView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
     </Window.Resources>
+    <Window.InputBindings>
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}"/>
+    </Window.InputBindings>
     <DockPanel>
         <!-- 화면 탭과 연결 -->
         <Border DockPanel.Dock="Top" Background="{StaticResource StripBrush}">

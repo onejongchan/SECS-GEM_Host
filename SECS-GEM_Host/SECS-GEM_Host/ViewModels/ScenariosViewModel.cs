@@ -9,7 +9,6 @@ using SecsGem;
 using SecsGem.Simulation;
 using SecsGem.Simulation.Scenarios;
 using SECS_GEM_Host.Services;
-using Condition = SecsGem.Simulation.Scenarios.Condition;
 
 namespace SECS_GEM_Host.ViewModels;
 
@@ -29,6 +28,7 @@ public sealed partial class ScenariosViewModel : ObservableObject
     readonly MessagesViewModel _messages;
     readonly SettingsViewModel _settings;
     ScenarioRunner? _runner;
+    string? _opened; // 편집하는 시나리오가 저장된 이름
     bool _restoring;
 
     [ObservableProperty] Scenario? selected;
@@ -72,6 +72,8 @@ public sealed partial class ScenariosViewModel : ObservableObject
         store.MessageRenamed += (oldName, newName) =>
         {
             foreach (var step in Working?.Steps.Where(s => s.Kind == StepKind.Send && s.Message == oldName) ?? Enumerable.Empty<ScenarioStep>()) step.Message = newName;
+            StartEdits(); // 편집 취소가 없어진 이름을 되살리지 않게
+            OnNodeSelected(Flow.SelectedNode);
         };
         Reload();
         Selected = Items.FirstOrDefault();
@@ -121,9 +123,9 @@ public sealed partial class ScenariosViewModel : ObservableObject
         Open(newValue?.Clone());
     }
 
-    partial void OnNameChanged(string value) => Edit(w => w.Name = value.Trim());
+    partial void OnNameChanged(string value) => Edit(w => w.Name = value.Trim(), nameof(Name));
 
-    partial void OnDescriptionChanged(string value) => Edit(w => w.Description = value);
+    partial void OnDescriptionChanged(string value) => Edit(w => w.Description = value, nameof(Description));
 
     partial void OnRoleChanged(ScenarioRole value) => Edit(w => w.Role = value);
 
@@ -181,10 +183,15 @@ public sealed partial class ScenariosViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsDirty))]
     void Save() => TrySave();
 
+    /// <summary>[되돌리기]: 마지막으로 저장한 상태로. 이것도 편집 취소로 되돌릴 수 있다.</summary>
     [RelayCommand]
     void Revert()
     {
-        if (Selected is { } stored) Open(stored.Clone());
+        if (Stored is not { } stored) return;
+        if (!IsEditing) ShowEditor();
+        var step = Flow.SelectedNode?.Step.Key;
+        Show(stored.Clone(), step);
+        Record(step);
     }
 
     /// <summary>[검사]: 실행 전에 흐름도의 문제를 찾는다.</summary>
@@ -214,7 +221,11 @@ public sealed partial class ScenariosViewModel : ObservableObject
         }
     }
 
-    partial void OnIsEditingChanged(bool value) => OnPropertyChanged(nameof(EditorChecked));
+    partial void OnIsEditingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(EditorChecked));
+        EditCommandsChanged();
+    }
 
     void ShowEditor()
     {
@@ -237,88 +248,14 @@ public sealed partial class ScenariosViewModel : ObservableObject
     void EditStep(string? stepId)
     {
         if (Working == null || IsRunning) return;
+        var step = Run?.Scenario.Find(stepId);
         ShowEditor();
-        Flow.Select(stepId);
+        Flow.Select(step == null ? null : Working.Same(step)?.Id); // 실행한 뒤에 번호가 바뀌었을 수 있다
     }
 
     /// <summary>[시나리오 설정]: 단계 선택을 풀고 이름·역할·변수를 보인다.</summary>
     [RelayCommand]
     void ShowSettings() => Flow.SelectedNode = null;
-
-    /// <summary>
-    /// [단계 추가]: 고른 단계 뒤에(종료 단계를 골랐으면 그 앞에) 새 단계를 넣는다. 고른 단계가 없으면 성공 경로의 끝에 넣는다.
-    /// [거짓 쪽에 추가]를 켰으면 고른 단계의 거짓(실패) 쪽에 넣는다. 그 자리에 있던 단계는 새 단계 뒤로 잇고, 없었으면 FAIL 종료를 함께 넣는다.
-    /// </summary>
-    [RelayCommand]
-    void AddStep(StepKind kind)
-    {
-        if (Working == null || IsRunning) return;
-        if (!IsEditing) ShowEditor();
-        var steps = Working.Steps;
-        var step = new ScenarioStep { Id = NextId(), Kind = kind };
-        bool toElse = StepEditor is { AddToElse: true };
-        switch (kind)
-        {
-            case StepKind.Send: step.Message = _store.Messages.FirstOrDefault()?.Name ?? ""; break;
-            case StepKind.Wait: step.Expect = "S6F11"; step.Timeout = 10; break;
-            case StepKind.If: step.Conditions.Add(new Condition { Left = "{변수}", Op = CompareOp.Equal, Right = "0" }); break;
-            case StepKind.Delay: step.Seconds = 1; break;
-            case StepKind.SetVariable: step.Set.Add(new Assignment { Variable = "Count", Value = "0" }); break;
-            case StepKind.End when toElse: step.Result = EndResult.Fail; break; // 거짓 쪽은 종료가 없어도 FAIL이다
-        }
-        // 새 단계 뒤로 잇기. 거짓 쪽에 넣은 IF는 거짓일 때 그리로 간다 (둘 다 거짓이면 원래 가던 곳)
-        void LinkRest(string? id, bool onElse)
-        {
-            if (kind == StepKind.If && onElse) step.Else = id;
-            else if (kind != StepKind.End) step.Next = id;
-        }
-        var anchor = Flow.SelectedNode?.Step;
-        var seen = new HashSet<string>(); // 되돌아가는 선이 있어도 한 바퀴만 따라간다
-        if (anchor == null)
-            for (var s = steps.FirstOrDefault(); s != null && seen.Add(s.Id); s = Working.Find(s.Next)) anchor = s;
-        if (anchor == null) steps.Add(step);
-        else if (anchor.Kind == StepKind.End)
-        {
-            // 종료 앞에 넣기: 종료로 오던 선을 새 단계로 돌린다
-            foreach (var s in steps)
-            {
-                if (s.Next == anchor.Id) s.Next = step.Id;
-                if (s.Else == anchor.Id) s.Else = step.Id;
-            }
-            LinkRest(anchor.Id, onElse: anchor.Result == EndResult.Fail);
-            steps.Insert(steps.IndexOf(anchor), step);
-        }
-        else
-        {
-            LinkRest(toElse ? anchor.Else : anchor.Next, toElse);
-            if (toElse) anchor.Else = step.Id;
-            else anchor.Next = step.Id;
-            steps.Insert(steps.IndexOf(anchor) + 1, step);
-            if (toElse && step.Next == null && kind is not (StepKind.If or StepKind.End))
-            {
-                // 빈 거짓 쪽은 FAIL이지만 새 단계 뒤가 비면 PASS로 끝난다
-                var fail = new ScenarioStep { Id = NextId(), Kind = StepKind.End, Result = EndResult.Fail };
-                step.Next = fail.Id;
-                steps.Insert(steps.IndexOf(step) + 1, fail);
-            }
-        }
-        StepChanged();
-        Flow.Select(step.Id);
-    }
-
-    /// <summary>단계를 지운다. 이 단계로 오던 선은 이 단계의 다음 단계로 잇는다 (거짓 쪽의 IF는 넣을 때처럼 거짓 쪽으로).</summary>
-    public void DeleteStep(ScenarioStep step)
-    {
-        if (Working == null || IsRunning) return;
-        foreach (var s in Working.Steps)
-        {
-            if (s.Next == step.Id) s.Next = step.Next;
-            if (s.Else == step.Id) s.Else = step.Kind == StepKind.If ? step.Else : step.Next;
-        }
-        Working.Steps.Remove(step);
-        Flow.SelectedNode = null;
-        StepChanged();
-    }
 
     [RelayCommand(CanExecute = nameof(CanStart))]
     Task RunScenario() => StartAsync(stepMode: false);
@@ -372,29 +309,31 @@ public sealed partial class ScenariosViewModel : ObservableObject
             if (!ConfirmLeave()) return;
             Restore(scenario, open: true);
         }
+        ShowEditor();
+        var before = Flow.SelectedNode?.Step.Key;
         foreach (var input in record.Inputs)
         {
             if (Working!.Variables.FirstOrDefault(v => v.Variable == input.Variable) is { } v) v.Value = input.Value;
             else Working.Variables.Add(new Assignment { Variable = input.Variable, Value = input.Value });
         }
         LoadVariables();
-        IsDirty = true;
-        ShowEditor();
         Flow.SelectedNode = null;
+        Record(before);
         _navigator.Current = Page.Scenarios;
     }
 
     // --- 단계 편집기가 쓰는 것 ---
 
-    internal void StepChanged()
+    /// <summary>단계의 설정을 고쳤다. typing은 글을 친 입력칸 (콤보나 확인란이면 null).</summary>
+    internal void StepChanged(object? typing)
     {
         if (Working == null) return;
-        IsDirty = true;
         Flow.Load(Working, _store.FindMessage, runView: false);
+        Record(Flow.SelectedNode?.Step.Key, typing);
     }
 
-    internal IReadOnlyList<Option<string>> Targets(ScenarioStep self) =>
-        new[] { new Option<string>("", "여기서 끝") }
+    internal IReadOnlyList<Option<string>> Targets(ScenarioStep self, EndResult end) =>
+        new[] { new Option<string>("", end == EndResult.Pass ? "여기서 끝 (PASS)" : "여기서 끝 (FAIL)") }
             .Concat(Working?.Steps.Where(s => s != self).Select(s => new Option<string>(s.Id, $"{s.Id} {Flow.Node(s.Id)?.Label}")) ?? Enumerable.Empty<Option<string>>())
             .ToList();
 
@@ -414,21 +353,24 @@ public sealed partial class ScenariosViewModel : ObservableObject
         catch (FormatException ex) { return $"{ex.Message}\n(변수 설정 단계나 수신 단계에서 채우는 값이면 실행할 때 채워집니다.)"; }
     }
 
-    /// <summary>수신 대기 단계의 항목 경로 힌트에 쓸 메시지: 이전 실행에서 받은 것, 없으면 표준 예제.</summary>
-    internal (string Source, SecsMessage? Message) SampleMessage(ScenarioStep step)
+    /// <summary>수신 대기 단계의 항목 경로 힌트에 쓸 메시지: 이전 실행에서 받은 것(Received), 없으면 표준 예제.</summary>
+    internal (string Source, SecsMessage? Message, bool Received) SampleMessage(ScenarioStep step)
     {
-        if (LastRun() is { } run && run.Last(step.Id)?.Message is { Length: > 0 } sml)
-        {
-            try { return ($"{run.Id}에서 받은 값", SecsMessage.Parse(sml)); }
-            catch (FormatException) { }
-        }
-        if (!ScenarioText.TryParseName(step.Expect, out byte s, out byte f)) return ("기다릴 메시지를 S6F11처럼 쓰면 항목이 보입니다.", null);
+        if (!ScenarioText.TryParseName(step.Expect, out byte s, out byte f)) return ("기다릴 메시지를 S6F11처럼 쓰면 항목이 보입니다.", null, false);
+        if (LastRun() is { } run && MessageOf(run, step) is { } received && received.Stream == s && received.Function == f) return ($"{run.Id}에서 받은 값", received, true);
         var spec = MessageCatalog.All.FirstOrDefault(m => m.Message.Stream == s && m.Message.Function == f);
-        return spec == null ? ($"S{s}F{f}의 표준 예제가 없습니다.", null) : ("표준 예제 (실제 장비 값과 다를 수 있음)", spec.Message);
+        return spec == null ? ($"S{s}F{f}의 표준 예제가 없습니다.", null, false) : ("표준 예제 (실제 장비 값과 다를 수 있음)", spec.Message, false);
+    }
+
+    /// <summary>그 실행에서 이 단계가 보내거나 받은 메시지.</summary>
+    internal static SecsMessage? MessageOf(RunRecord run, ScenarioStep? step)
+    {
+        try { return step != null && run.Last(step)?.Message is { Length: > 0 } sml ? SecsMessage.Parse(sml) : null; }
+        catch (FormatException) { return null; }
     }
 
     /// <summary>이 시나리오의 마지막 실행.</summary>
-    internal RunRecord? LastRun() => Working == null ? null : _store.Runs.FirstOrDefault(r => r.Scenario == (Selected?.Name ?? Working.Name));
+    internal RunRecord? LastRun() => _store.Runs.FirstOrDefault(r => r.Scenario == _opened);
 
     internal IEnumerable<string> VariableNames() => Working == null
         ? Enumerable.Empty<string>()
@@ -449,6 +391,11 @@ public sealed partial class ScenariosViewModel : ObservableObject
         if (Working.Role != _session.Role)
         {
             _dialogs.Info($"이 시나리오는 {Options.RoleText(Working.Role)} 역할인데 지금 연결은 {Options.RoleText(_session.Role)} 역할입니다.\n위쪽 역할을 바꾸고 다시 연결하세요.");
+            return;
+        }
+        if (_session.Connection.State != HsmsState.Selected && SendsFirst(Working))
+        {
+            _dialogs.Info("아직 연결되지 않았습니다. 왼쪽 아래 상태가 '연결됨 (SELECTED)'으로 바뀐 뒤 실행하세요.\n\n바뀌지 않으면 상대 프로그램이 켜져 있는지, 환경 설정의 IP와 Port가 맞는지 확인하세요.");
             return;
         }
         var found = ScenarioCheck.Problems(Working, _store.FindMessage);
@@ -487,30 +434,53 @@ public sealed partial class ScenariosViewModel : ObservableObject
         if (record.ProblemStep != null) Flow.Select(record.ProblemStep);
     }
 
+    // 첫 통신이 송신이면 연결된 뒤에만 시작할 수 있다. 수신 대기나 지연으로 시작하면 그동안 연결될 수 있다
+    static bool SendsFirst(Scenario scenario)
+    {
+        var step = scenario.Steps.FirstOrDefault();
+        for (int i = 0; i < scenario.Steps.Count && step is { Kind: StepKind.SetVariable or StepKind.If }; i++) step = scenario.Find(step.Next);
+        return step is { Kind: StepKind.Send };
+    }
+
     // --- 내부 ---
+
+    Scenario? Stored => _opened == null ? null : _store.FindScenario(_opened);
 
     void Open(Scenario? scenario)
     {
-        Working = scenario;
-        IsDirty = false;
+        _opened = scenario?.Name;
         Problems = "";
         Run = null;
         IsEditing = true;
+        Show(scenario, null);
+        StartEdits();
+        OnNodeSelected(null);
+    }
+
+    // 편집 화면의 시나리오를 바꾸고 그 단계를 고른다
+    void Show(Scenario? scenario, string? stepKey)
+    {
+        Working = scenario;
         _restoring = true;
         Name = scenario?.Name ?? "";
         Description = scenario?.Description ?? "";
         Role = scenario?.Role ?? ScenarioRole.Host;
         _restoring = false;
         LoadVariables();
-        Flow.SelectedNode = null;
-        if (scenario != null) Flow.Load(scenario, _store.FindMessage, runView: false);
+        if (scenario != null) Draw(stepKey);
         else
         {
             Flow.Nodes.Clear();
             Flow.Edges.Clear();
         }
         OnPropertyChanged(nameof(VersionText));
-        OnNodeSelected(null);
+    }
+
+    void Draw(string? stepKey)
+    {
+        Flow.SelectedNode = null; // 번호와 선이 바뀌었을 수 있으니 단계 설정을 새로 연다
+        Flow.Load(Working!, _store.FindMessage, runView: false);
+        Flow.SelectedNode = Flow.Nodes.FirstOrDefault(n => n.Step.Key == stepKey);
     }
 
     void LoadVariables()
@@ -537,23 +507,24 @@ public sealed partial class ScenariosViewModel : ObservableObject
         VariablesChanged();
     }
 
-    void VariablesChanged()
+    void VariablesChanged(object? typing = null)
     {
-        IsDirty = true;
         StepEditor?.Refresh();
+        Record(null, typing);
     }
 
-    void Edit(Action<Scenario> change)
+    void Edit(Action<Scenario> change, object? typing = null)
     {
         if (_restoring || Working == null) return;
         change(Working);
-        IsDirty = true;
+        Record(null, typing);
     }
 
     void OnNodeSelected(FlowNodeViewModel? node)
     {
         if (IsEditing) StepEditor = node == null || Working == null ? null : new StepEditorViewModel(node.Step, this);
         else Run?.ShowStep(node?.Id);
+        EditCommandsChanged();
     }
 
     void LoadRunFlow()
@@ -571,9 +542,14 @@ public sealed partial class ScenariosViewModel : ObservableObject
     bool TrySave()
     {
         if (Working == null) return false;
-        var oldName = Selected?.Name;
-        if (!Store(() => _store.SaveScenario(Working, oldName))) return false;
-        IsDirty = false;
+        var oldName = _opened;
+        _opened = Working.Name; // 저장하면 목록을 다시 읽으면서 이 이름을 고른다
+        if (!Store(() => _store.SaveScenario(Working, oldName)))
+        {
+            _opened = oldName;
+            return false;
+        }
+        EditsChanged();
         OnPropertyChanged(nameof(VersionText));
         return true;
     }
@@ -594,14 +570,12 @@ public sealed partial class ScenariosViewModel : ObservableObject
 
     void Reload()
     {
-        var keep = Working?.Name;
-        var fallback = Selected?.Name;
         _restoring = true; // 목록을 비우는 동안 선택이 풀려도 편집 사본은 그대로
         try
         {
             Items.Clear();
             foreach (var scenario in _store.Scenarios) Items.Add(scenario);
-            Selected = Items.FirstOrDefault(s => s.Name == keep) ?? Items.FirstOrDefault(s => s.Name == fallback);
+            Selected = Items.FirstOrDefault(s => s.Name == _opened);
         }
         finally { _restoring = false; }
         OnPropertyChanged(nameof(VersionText));
@@ -613,16 +587,6 @@ public sealed partial class ScenariosViewModel : ObservableObject
         Selected = scenario;
         _restoring = false;
         if (open) Open(scenario?.Clone());
-    }
-
-    string NextId()
-    {
-        int max = Working!.Steps.Select(s => int.TryParse(s.Id, out int n) ? n : 0).DefaultIfEmpty(0).Max();
-        for (int n = max + 1; ; n++)
-        {
-            var id = n.ToString("00");
-            if (Working.Find(id) == null) return id;
-        }
     }
 
     string UniqueName(string name)

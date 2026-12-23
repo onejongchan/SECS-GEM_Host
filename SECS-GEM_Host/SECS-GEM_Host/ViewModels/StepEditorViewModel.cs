@@ -108,20 +108,22 @@ public sealed partial class StepEditorViewModel : ObservableObject
 
     public IReadOnlyList<string> MessageNames => _owner.MessageNames;
 
-    public IReadOnlyList<Option<string>> Targets => _owner.Targets(Step);
+    public IReadOnlyList<Option<string>> NextTargets => _owner.Targets(Step, EndResult.Pass);
+
+    public IReadOnlyList<Option<string>> ElseTargets => _owner.Targets(Step, EndResult.Fail);
 
     /// <summary>기다릴 메시지 예: 앞에서 보낸 W 메시지의 회신과 상대가 보내는 표준 메시지.</summary>
     public IReadOnlyList<string> ExpectSuggestions => _owner.ExpectSuggestions;
 
-    partial void OnTitleChanged(string value) => Write(() => Step.Title = value.Trim());
+    partial void OnTitleChanged(string value) => Write(() => Step.Title = value.Trim(), nameof(Title));
 
     partial void OnMessageChanged(string value) => Write(() => Step.Message = value ?? "");
 
-    partial void OnExpectChanged(string value) => Write(() => Step.Expect = (value ?? "").Trim().ToUpperInvariant());
+    partial void OnExpectChanged(string value) => Write(() => Step.Expect = (value ?? "").Trim().ToUpperInvariant(), nameof(Expect));
 
-    partial void OnTimeoutChanged(string value) => Write(() => Step.Timeout = Number(value));
+    partial void OnTimeoutChanged(string value) => Write(() => Step.Timeout = Number(value), nameof(Timeout));
 
-    partial void OnSecondsChanged(string value) => Write(() => Step.Seconds = Number(value));
+    partial void OnSecondsChanged(string value) => Write(() => Step.Seconds = Number(value), nameof(Seconds));
 
     partial void OnAnyChanged(bool value) => Write(() => Step.Any = value);
 
@@ -136,10 +138,22 @@ public sealed partial class StepEditorViewModel : ObservableObject
     [RelayCommand]
     void AddCondition()
     {
-        var condition = new Condition { Left = IsWait ? "{1}" : "{변수}", Op = CompareOp.Equal, Right = "0" };
+        var (left, right) = IsWait ? UsualItem() : ("{변수}", "0");
+        var condition = new Condition { Left = left, Op = CompareOp.Equal, Right = right };
         Step.Conditions.Add(condition);
         Conditions.Add(new ConditionRow(condition, this));
         Changed();
+    }
+
+    // 보통 확인하는 항목과 기준값. 회신은 결과 코드 0, 이벤트와 알람은 CEID와 ALID다.
+    // 이벤트 번호는 장비마다 달라서 이전 실행에서 받은 것을 넣고, 없으면 비워 둔다 ([검사]가 넣으라고 알린다)
+    (string Left, string Right) UsualItem()
+    {
+        ScenarioText.TryParseName(Step.Expect, out byte s, out byte f);
+        if (ReplyCode.Of(s, f) is { } code) return ($"{{{code.Path}}}", "0");
+        string path = (s, f) is (5, 1) or (6, 3) or (6, 11) or (6, 13) ? "2" : "1";
+        var sample = _owner.SampleMessage(Step);
+        return ($"{{{path}}}", sample.Received && ScenarioText.Find(sample.Message?.Item, path) is { } item ? ScenarioText.ValueText(item) : "");
     }
 
     [RelayCommand]
@@ -197,42 +211,14 @@ public sealed partial class StepEditorViewModel : ObservableObject
             CheckResult = "이 시나리오의 실행 기록이 없습니다. 한 번 실행한 뒤 확인하세요.";
             return;
         }
-        var variables = run.Variables.ToDictionary(v => v.Variable, v => v.Value);
-        var messages = new Dictionary<string, Item?>();
-        Item? Body(string stepId)
-        {
-            if (!messages.TryGetValue(stepId, out var item))
-            {
-                var sml = run.Last(stepId)?.Message;
-                try { item = string.IsNullOrEmpty(sml) ? null : SecsMessage.Parse(sml).Item; }
-                catch (FormatException) { item = null; }
-                messages[stepId] = item;
-            }
-            return item;
-        }
-        string? Lookup(string name)
-        {
-            int colon = name.IndexOf(':');
-            if (colon > 0) return ScenarioText.Find(Body(name[..colon].Trim()), name[(colon + 1)..].Trim()) is { } i ? ScenarioText.ValueText(i) : null;
-            if (ScenarioText.IsPath(name)) return ScenarioText.Find(Body(Step.Id), name) is { } own ? ScenarioText.ValueText(own) : null;
-            return variables.GetValueOrDefault(name);
-        }
+        var values = new ScenarioValues(null, name => run.Variables.FirstOrDefault(v => v.Variable == name)?.Value, id => ScenariosViewModel.MessageOf(run, _owner.Working?.Find(id)));
         var passed = new List<bool>();
         foreach (var row in Conditions)
         {
-            try
-            {
-                var actual = ScenarioText.Substitute(row.Left, Lookup);
-                var expected = ScenarioText.Substitute(row.Right, Lookup);
-                var (ok, note) = ScenarioText.Compare(actual, row.Op, expected);
-                passed.Add(ok);
-                row.Check = $"{(ok ? "참" : "거짓")}: {actual} {ScenarioText.Symbol(row.Op)} {expected}{(note.Length > 0 ? $" ({note})" : "")}";
-            }
-            catch (FormatException ex)
-            {
-                passed.Add(false);
-                row.Check = ex.Message;
-            }
+            var j = values.Judge(row.Condition);
+            passed.Add(j.Passed);
+            row.Check = j.Actual.Length == 0 && j.Note.Length > 0 ? j.Note // 값을 못 구한 이유
+                : $"{(j.Passed ? "참" : "거짓")}: {(j.Code.Length > 0 ? j.Code + ", 기준값" : j.Actual)} {ScenarioText.Symbol(j.Op)} {j.Expected}{(j.Note.Length > 0 ? $" ({j.Note})" : "")}";
         }
         bool all = Any ? passed.Any(p => p) : passed.All(p => p);
         CheckResult = Conditions.Count == 0 ? "조건이 없습니다." : $"{run.Id} 값으로 {(all ? "참" : "거짓")}";
@@ -242,12 +228,13 @@ public sealed partial class StepEditorViewModel : ObservableObject
     void OpenMessage() => _owner.OpenMessage(Message);
 
     [RelayCommand]
-    void Delete() => _owner.DeleteStep(Step);
+    void Delete() => _owner.DeleteStepCommand.Execute(null);
 
-    internal void Changed()
+    /// <summary>고친 것을 알린다. typing은 글을 친 입력칸: 이어서 친 글은 한 번에 취소한다.</summary>
+    internal void Changed(object? typing = null)
     {
         if (_loading) return;
-        _owner.StepChanged();
+        _owner.StepChanged(typing);
         Refresh();
     }
 
@@ -258,7 +245,7 @@ public sealed partial class StepEditorViewModel : ObservableObject
         Hints.Clear();
         if (IsWait)
         {
-            var (source, message) = _owner.SampleMessage(Step);
+            var (source, message, _) = _owner.SampleMessage(Step);
             HintSource = source;
             foreach (var (path, item) in ScenarioText.Walk(message?.Item))
                 Hints.Add(new PathHint($"{{{path}}}", item.Format == SecsFormat.L ? $"L [{item.Count}]" : ScenarioText.ValueText(item), item.Format.ToString(), "V" + path.Replace('.', '_')));
@@ -272,11 +259,11 @@ public sealed partial class StepEditorViewModel : ObservableObject
         }
     }
 
-    void Write(Action change)
+    void Write(Action change, string? typing = null)
     {
         if (_loading) return;
         change();
-        Changed();
+        Changed(typing == null ? null : (this, typing));
     }
 
     static double Number(string text) => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value >= 0 ? value : 0;
@@ -306,7 +293,7 @@ public sealed partial class ConditionRow : ObservableObject
     partial void OnLeftChanged(string value)
     {
         Condition.Left = value;
-        _owner.Changed();
+        _owner.Changed((this, nameof(Left)));
     }
 
     partial void OnOpChanged(CompareOp value)
@@ -318,19 +305,20 @@ public sealed partial class ConditionRow : ObservableObject
     partial void OnRightChanged(string value)
     {
         Condition.Right = value;
-        _owner.Changed();
+        _owner.Changed((this, nameof(Right)));
     }
 }
 
 /// <summary>변수 = 값 한 줄 (단계의 변수 설정, 시나리오 변수의 처음 값).</summary>
 public sealed partial class AssignmentRow : ObservableObject
 {
-    readonly Action _changed;
+    readonly Action<object> _changed;
 
     [ObservableProperty] string variable;
     [ObservableProperty] string value;
 
-    public AssignmentRow(Assignment assignment, Action changed)
+    /// <param name="changed">글을 친 입력칸을 받는다.</param>
+    public AssignmentRow(Assignment assignment, Action<object> changed)
     {
         Assignment = assignment;
         _changed = changed;
@@ -343,13 +331,13 @@ public sealed partial class AssignmentRow : ObservableObject
     partial void OnVariableChanged(string value)
     {
         Assignment.Variable = value.Trim();
-        _changed();
+        _changed((this, nameof(Variable)));
     }
 
     partial void OnValueChanged(string value)
     {
         Assignment.Value = value;
-        _changed();
+        _changed((this, nameof(Value)));
     }
 }
 

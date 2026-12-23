@@ -191,9 +191,10 @@ public sealed class StepDetailViewModel
         Values = result?.Values.Select(v => $"{v.Variable} = {v.Value}").ToList() ?? new();
         Seconds = result == null ? "" : $"{result.Started:HH:mm:ss.fff}, {Options.Duration(result.Seconds)}";
 
+        if (result is not { Judgements.Count: > 0 }) return;
+        Note = result.Outcome == StepOutcome.Passed ? result.Code
+            : string.Join(Environment.NewLine, result.Judgements.Where(j => !j.Passed).Select(j => j.Reason()).Where(text => text.Length > 0).Distinct());
         // 같은 값의 하한(>=, >)과 상한(<=, <) 조건이 있으면 눈금으로 보인다
-        if (result == null) return;
-        Note = string.Join(Environment.NewLine, result.Judgements.Where(j => !j.Passed && j.Note.Length > 0).Select(j => j.Note));
         var lower = result.Judgements.FirstOrDefault(j => j.Op is CompareOp.GreaterOrEqual or CompareOp.Greater && ScenarioText.TryNumber(j.Expected, out _));
         var upper = result.Judgements.FirstOrDefault(j => j.Op is CompareOp.LessOrEqual or CompareOp.Less && j.Left == lower?.Left && ScenarioText.TryNumber(j.Expected, out _));
         if (lower == null || upper == null || !ScenarioText.TryNumber(lower.Actual, out var actual)) return;
@@ -203,7 +204,7 @@ public sealed class StepDetailViewModel
         HasRange = true;
         (Lower, Upper, Actual) = (lower.Expected, upper.Expected, lower.Actual);
         InRange = lower.Passed && upper.Passed;
-        if (Note.Length == 0) Note = "범위 안";
+        if (InRange && Note.Length == 0) Note = "범위 안";
         double position = ScaleLower + (ScaleUpper - ScaleLower) * (double)((actual - min) / (max - min)); // 허용 범위는 눈금 가운데 절반
         MarkerX = Math.Clamp(position, 0, ScaleWidth);
     }
@@ -228,7 +229,7 @@ public sealed class StepDetailViewModel
 
     public string Seconds { get; }
 
-    /// <summary>틀린 판정이 얼마나 벗어났는지. 범위 판정이 맞으면 "범위 안".</summary>
+    /// <summary>실패면 틀린 판정의 이유(얼마나 벗어났는지, 회신 코드의 뜻), 성공이면 회신 코드의 뜻이나 "범위 안".</summary>
     public string Note { get; } = "";
 
     /// <summary>범위 판정이면 눈금(하한, 상한, 받은 값)을 그린다.</summary>
@@ -296,7 +297,7 @@ public sealed class JudgementRow
         Op = ScenarioText.Symbol(j.Op);
         Expected = j.Expected;
         Passed = j.Passed;
-        Note = j.Note;
+        Note = j.Reason();
     }
 
     public string StepId { get; }

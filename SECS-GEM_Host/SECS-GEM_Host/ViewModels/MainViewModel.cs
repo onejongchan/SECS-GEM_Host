@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SecsGem;
@@ -95,6 +96,28 @@ public sealed partial class MainViewModel : ObservableObject
     void OnNavigatorChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (Pages.FirstOrDefault(p => p.Page == _navigator.Current) is { } page && page != SelectedPage) SelectedPage = page;
+    }
+
+    /// <summary>Ctrl+S: 지금 화면의 [저장].</summary>
+    [RelayCommand]
+    void Save() => Run(SelectedPage.Page switch
+    {
+        Page.Scenarios => _scenarios.SaveCommand,
+        Page.Messages => _messages.SaveCommand,
+        Page.Settings => Settings.SaveCommand,
+        _ => null,
+    });
+
+    /// <summary>Ctrl+Z, Ctrl+Y: 흐름 편집의 취소와 복구.</summary>
+    [RelayCommand]
+    void Undo() => Run(SelectedPage.Page == Page.Scenarios ? _scenarios.UndoCommand : null);
+
+    [RelayCommand]
+    void Redo() => Run(SelectedPage.Page == Page.Scenarios ? _scenarios.RedoCommand : null);
+
+    static void Run(ICommand? command)
+    {
+        if (command?.CanExecute(null) == true) command.Execute(null);
     }
 
     bool CanConnect() => !IsStarted;

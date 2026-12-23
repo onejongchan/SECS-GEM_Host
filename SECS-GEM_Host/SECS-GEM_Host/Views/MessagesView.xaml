@@ -5,7 +5,7 @@
     <DockPanel>
         <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
             <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource Tool}" Content="저장" Command="{Binding SaveCommand}"/>
+                <Button Style="{StaticResource Tool}" Content="저장" Command="{Binding SaveCommand}" IsEnabled="{Binding Editor.IsDirty, FallbackValue=False}" ToolTip="Ctrl+S"/>
                 <Button Style="{StaticResource Tool}" Content="다른 이름으로 저장" Command="{Binding SaveAsCommand}"/>
                 <Button Style="{StaticResource Tool}" Content="되돌리기" Command="{Binding RevertCommand}" IsEnabled="{Binding Editor.IsDirty, FallbackValue=False}" ToolTip="마지막으로 저장한 상태로"/>
                 <Button Style="{StaticResource Tool}" Content="삭제" Command="{Binding DeleteCommand}"/>
@@ -52,6 +52,15 @@
                     </Border>
                     <ListBox ItemsSource="{Binding List}" SelectedItem="{Binding Selected}" BorderThickness="0" AutomationProperties.Name="메시지 설정 목록"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.InputBindings>
+                            <KeyBinding Key="Delete" Command="{Binding DeleteCommand}"/>
+                        </ListBox.InputBindings>
+                        <ListBox.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="다른 이름으로 저장" Command="{Binding SaveAsCommand}"/>
+                                <MenuItem Header="삭제" InputGestureText="Delete" Command="{Binding DeleteCommand}"/>
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                                 <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>

@@ -97,7 +97,7 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="구분" Binding="{Binding Section}" Width="54"/>
-                            <DataGridTextColumn Header="항목" Binding="{Binding Item}" Width="130" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTextColumn Header="항목" Binding="{Binding Item}" Width="170" ElementStyle="{StaticResource LongText}"/>
                             <DataGridTextColumn Binding="{Binding Baseline}" Width="*" ElementStyle="{StaticResource LongText}">
                                 <DataGridTextColumn.Header>
                                     <TextBlock Text="{Binding DataContext.BaselineHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>

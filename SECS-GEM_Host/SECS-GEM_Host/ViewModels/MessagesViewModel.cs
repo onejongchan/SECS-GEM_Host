@@ -91,7 +91,10 @@ public sealed partial class MessagesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    void Save() => TrySave();
+    void Save()
+    {
+        if (Editor is { IsDirty: true }) TrySave(); // 고친 것이 없는데 Ctrl+S로 버전만 오르지 않게
+    }
 
     [RelayCommand]
     void SaveAs()
@@ -111,7 +114,7 @@ public sealed partial class MessagesViewModel : ObservableObject
         if (Editor is not { } e) return;
         if (e.OriginalName is not { } name)
         {
-            Editor = null;
+            if (_dialogs.Confirm("아직 저장하지 않은 메시지입니다. 버릴까요?")) Editor = null;
             return;
         }
         var usages = Usages(name);
@@ -149,8 +152,10 @@ public sealed partial class MessagesViewModel : ObservableObject
         try
         {
             var reply = await _session.Connection.SendAsync(message);
-            e.SendResult = $"{DateTime.Now:HH:mm:ss} {message.Name} 보냄" + (reply == null ? "" : $", 회신 {reply.Name}\n{reply}");
+            string code = ReplyCode.Describe(reply);
+            e.SendResult = $"{DateTime.Now:HH:mm:ss} {message.Name} 보냄" + (reply == null ? "" : $", 회신 {reply.Name}{(code.Length > 0 ? $", {code}" : "")}\n{reply}");
         }
+        catch (SecsException ex) when (ex.ErrorReport is { } report) { e.SendResult = $"장비가 {message.Name}을(를) 거절했습니다, {ReplyCode.DescribeError(report)}"; }
         catch (Exception ex) { e.SendResult = $"{message.Name} 송신 실패: {ex.Message}"; }
     }
 
