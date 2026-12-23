@@ -22,15 +22,39 @@
             <TabItem Header="SECS Message">
                 <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="170"/>
+                        <ColumnDefinition Width="300"/>
                         <ColumnDefinition Width="400"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
+                    <!-- Templates: 호스트가 보내는 표준 메시지(MessageCatalog). 고르면 S·F·W·Body가 채워진다. -->
                     <DockPanel Grid.Column="0" Margin="0,0,8,0">
-                        <TextBlock DockPanel.Dock="Top" Text="Templates" FontWeight="Bold" Margin="0,0,0,4"/>
-                        <ListBox AutomationProperties.Name="Templates"
-                                 ItemsSource="{Binding TemplateNames}" SelectedItem="{Binding SelectedTemplate}"/>
+                        <TextBlock DockPanel.Dock="Top" Text="Templates (Host → Equipment)" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <TextBox DockPanel.Dock="Top" Margin="0,0,0,4" AutomationProperties.Name="Template search"
+                                 ToolTip="SxFy, 이름, 설명으로 찾기 (예: S2F33, Report, 알람)"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding SelectedTemplate.Description}" TextWrapping="Wrap" Foreground="DimGray"
+                                   Margin="0,6,0,0" AutomationProperties.AutomationId="TemplateDescription"/>
+                        <ListBox AutomationProperties.Name="Templates" ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,6,0,2" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListBox.GroupStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel ToolTip="{Binding Name}">
+                                        <TextBlock Text="{Binding Id}" FontFamily="Consolas" Width="72"/>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </DockPanel>
 
                     <DockPanel Grid.Column="1" Margin="0,0,8,0">

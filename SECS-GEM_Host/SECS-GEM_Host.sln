@@ -7,6 +7,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SECS-GEM_Host", "SECS-GEM_H
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SecsGem", "..\..\SECS-GEM_Library\SecsGem\SecsGem.csproj", "{DB5A2E89-DE02-417D-B171-28C06E47FE09}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SecsGem.Simulation", "..\..\SECS-GEM_Library\SecsGem.Simulation\SecsGem.Simulation.csproj", "{40FACB85-7462-437A-BEE8-4411AB00A24F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,10 @@ Global
 		{DB5A2E89-DE02-417D-B171-28C06E47FE09}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{DB5A2E89-DE02-417D-B171-28C06E47FE09}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{DB5A2E89-DE02-417D-B171-28C06E47FE09}.Release|Any CPU.Build.0 = Release|Any CPU
+		{40FACB85-7462-437A-BEE8-4411AB00A24F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{40FACB85-7462-437A-BEE8-4411AB00A24F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{40FACB85-7462-437A-BEE8-4411AB00A24F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{40FACB85-7462-437A-BEE8-4411AB00A24F}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

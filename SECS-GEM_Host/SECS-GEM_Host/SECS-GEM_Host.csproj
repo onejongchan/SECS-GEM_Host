@@ -17,6 +17,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\SECS-GEM_Library\SecsGem\SecsGem.csproj" />
+    <!-- MessageCatalog: Templates 창의 표준 메시지 목록 (시뮬레이터와 같은 목록) -->
+    <ProjectReference Include="..\..\..\SECS-GEM_Library\SecsGem.Simulation\SecsGem.Simulation.csproj" />
   </ItemGroup>
 
   <ItemGroup>
