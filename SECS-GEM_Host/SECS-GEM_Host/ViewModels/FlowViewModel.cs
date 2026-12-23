@@ -38,13 +38,18 @@ public enum EdgeState
 
 /// <summary>
 /// 흐름도: 단계를 순서도 기호로 그리고 자동으로 배치한다. 첫 단계부터 성공·참(Next)은 아래로, 실패·거짓(Else)은 오른쪽으로.
-/// 첫 단계에서 이어지지 않는 단계는 맨 오른쪽 열에 둔다. 선은 꺾은선이고 화살표로 방향을 보인다.
+/// 종료는 나머지를 다 놓은 뒤 이어진 단계 옆에, 첫 단계에서 이어지지 않는 단계는 맨 오른쪽 열에 둔다. 선은 꺾은선이고 화살표로 방향을 보인다.
 /// </summary>
 public sealed partial class FlowViewModel : ObservableObject
 {
-    const double CellWidth = 216, CellHeight = 72, ColumnGap = 96, RowGap = 36, LaneGap = 10;
+    const double CellWidth = 216, CellHeight = 72, ColumnGap = 96, RowGap = 50, LaneGap = 10;
     const double Margin = 24.5; // 좌표가 x.5여야 1px 선이 번지지 않는다
     const double Notch = 0.32; // 송신 기호의 끝과 수신 기호의 파인 깊이 (높이에 대한 비율)
+
+    // 돌아가는 선이 쓰는 통로: 세로는 가는 단계마다 하나, 가로는 지나간 구간
+    // shortcut: 세로 다섯, 가로 두 줄까지라 그보다 많으면 포개진다, 그런 흐름이 흔해지면 ColumnGap과 RowGap을 늘려 줄을 더 둔다
+    readonly List<string> _lanes = new();
+    readonly List<(string To, double Y, double Left, double Right)> _runs = new();
 
     [ObservableProperty] double width;
     [ObservableProperty] double height;
@@ -72,18 +77,42 @@ public sealed partial class FlowViewModel : ObservableObject
     {
         var cells = new Dictionary<string, (int Col, int Row)>();
         var used = new HashSet<(int, int)>();
-        void Place(ScenarioStep step, int col, int row)
+        var ends = new List<(string Id, int Col, int Row)>();
+        void Put(string id, int col, int row)
         {
-            if (cells.ContainsKey(step.Id)) return;
-            while (used.Contains((col, row))) row++;
-            cells[step.Id] = (col, row);
-            used.Add((col, row));
-            if (scenario.Find(step.Next) is { } next) Place(next, col, row + 1);
-            if (scenario.Find(step.Else) is { } other) Place(other, col + 1, row);
+            while (!used.Add((col, row))) row++;
+            cells[id] = (col, row);
         }
-        if (scenario.Steps.Count > 0) Place(scenario.Steps[0], 0, 0);
+        void Place(ScenarioStep? step, int col, int row)
+        {
+            if (step == null || cells.ContainsKey(step.Id)) return;
+            if (step.Kind == StepKind.End)
+            {
+                ends.Add((step.Id, col, row));
+                return;
+            }
+            Put(step.Id, col, row);
+            row = cells[step.Id].Row;
+            Place(scenario.Find(step.Next), col, row + 1);
+            Place(scenario.Find(step.Else), col + 1, row);
+        }
+        void PlaceEnds()
+        {
+            foreach (var places in ends.GroupBy(e => e.Id)) // 여러 단계가 같은 종료로 가면 빈칸이 있는 단계 옆
+            {
+                var at = places.FirstOrDefault(e => !used.Contains((e.Col, e.Row)), places.First());
+                Put(at.Id, at.Col, at.Row);
+            }
+            ends.Clear();
+        }
+        Place(scenario.Steps.FirstOrDefault(), 0, 0);
+        PlaceEnds();
         int spare = cells.Count == 0 ? 0 : cells.Values.Max(c => c.Col) + 1;
-        foreach (var step in scenario.Steps.Where(s => !cells.ContainsKey(s.Id))) Place(step, spare, 0);
+        foreach (var step in scenario.Steps.Where(s => !cells.ContainsKey(s.Id)))
+        {
+            Place(step, spare, 0);
+            PlaceEnds();
+        }
 
         var nodes = new List<FlowNodeViewModel>();
         foreach (var step in scenario.Steps.Where(s => cells.ContainsKey(s.Id) && !nodes.Any(n => n.Id == s.Id)))
@@ -102,14 +131,16 @@ public sealed partial class FlowViewModel : ObservableObject
         }
 
         Edges.Clear();
-        int lanes = 0;
+        _lanes.Clear();
+        _runs.Clear();
         foreach (var step in scenario.Steps.Where(s => cells.ContainsKey(s.Id)))
             foreach (var (target, isElse) in new[] { (step.Next, false), (step.Else, true) })
                 if (target != null && cells.TryGetValue(target, out var to))
-                    Edges.Add(Edge(step, isElse, scenario.Find(target)!.Kind, cells[step.Id], to, used, ref lanes, runView));
-        int columns = cells.Count == 0 ? 1 : cells.Values.Max(c => c.Col) + 1, rows = cells.Count == 0 ? 1 : cells.Values.Max(c => c.Row) + 1;
-        Width = X(columns) - ColumnGap + Margin + (lanes > 0 ? 18 + lanes * LaneGap : 0);
-        Height = Y(rows) - RowGap + Margin;
+                    Edges.Add(Edge(step, isElse, scenario.Find(target)!, cells[step.Id], to, used, runView));
+        // 돌아가는 선과 기호 아래의 글(FlowChart.xaml의 note, 실행 화면에서는 나중에 쓴다)은 맨 끝 단계보다 바깥으로 나간다
+        var parts = nodes.Select(n => n.Note.Length > 0 || runView && n.Kind != StepKind.End ? new Rect(n.X, n.Y, 326, n.Height + 35) : new Rect(n.X, n.Y, n.Width, n.Height)).Concat(Edges.Select(e => e.Data.Bounds)).ToList();
+        Width = parts.Select(p => p.Right).DefaultIfEmpty().Max() + 16; // 이 여백이면 세 열, 여섯 줄이 기본 창에 스크롤 없이 들어간다
+        Height = parts.Select(p => p.Bottom).DefaultIfEmpty().Max() + 16;
     }
 
     /// <summary>실행을 처음부터 다시 그린다: 모든 노드는 대기, 모든 선은 흐리게.</summary>
@@ -189,35 +220,70 @@ public sealed partial class FlowViewModel : ObservableObject
         return new Rect(X(col) + (CellWidth - w) / 2, Y(row) + (CellHeight - h) / 2, w, h);
     }
 
-    static FlowEdgeViewModel Edge(ScenarioStep step, bool isElse, StepKind target, (int Col, int Row) a, (int Col, int Row) b, HashSet<(int, int)> used, ref int lanes, bool runView)
+    /// <summary>
+    /// 선 하나. 성공·참은 늘 아래로, 실패·거짓은 늘 오른쪽으로 나간다 (한 모서리에서 같이 나가면 어느 쪽인지 알 수 없다).
+    /// 곧장 이을 수 없으면 줄과 줄, 열과 열 사이의 통로로 돌아간다 (다른 단계 뒤로 지나가면 그 단계에 이어진 것처럼 보인다).
+    /// </summary>
+    FlowEdgeViewModel Edge(ScenarioStep step, bool isElse, ScenarioStep target, (int Col, int Row) a, (int Col, int Row) b, HashSet<(int, int)> used, bool runView)
     {
-        Rect from = Box(step.Kind, a.Col, a.Row), to = Box(target, b.Col, b.Row);
-        bool Free(int col, int row) => !used.Contains((col, row));
-        bool ColumnFree(int col, int r1, int r2) => Enumerable.Range(Math.Min(r1, r2) + 1, Math.Max(0, Math.Abs(r2 - r1) - 1)).All(r => Free(col, r));
-        bool RowFree(int row, int c1, int c2) => Enumerable.Range(c1 + 1, Math.Max(0, c2 - c1 - 1)).All(c => Free(c, row));
+        Rect from = Box(step.Kind, a.Col, a.Row), to = Box(target.Kind, b.Col, b.Row);
+        bool ColumnFree(int col, int r1, int r2) => Enumerable.Range(Math.Min(r1, r2) + 1, Math.Max(0, Math.Abs(r2 - r1) - 1)).All(r => !used.Contains((col, r)));
+        bool RowFree(int row, int c1, int c2) => Enumerable.Range(c1 + 1, Math.Max(0, c2 - c1 - 1)).All(c => !used.Contains((c, row)));
         double midA = from.Top + from.Height / 2, midB = to.Top + to.Height / 2, centerA = from.Left + from.Width / 2, centerB = to.Left + to.Width / 2;
+        // 가로 통로: 윗줄의 조건 글과 아랫줄의 화살촉 사이에 두 줄. 나가는 선은 위, 들어오는 선은 아래를 쓰고, 다른 단계로 가는 선이 먼저 있으면 바꾼다
+        double Channel(int row, double x1, double x2, bool leaving)
+        {
+            double left = Math.Min(x1, x2), right = Math.Max(x1, x2);
+            bool Free(double y) => !_runs.Any(r => r.Y == y && r.To != target.Id && r.Left <= right && left <= r.Right);
+            var (first, second) = leaving ? (Y(row) - 17, Y(row) - 12) : (Y(row) - 12, Y(row) - 17);
+            double y = Free(first) || !Free(second) ? first : second;
+            _runs.Add((target.Id, y, left, right));
+            return y;
+        }
+        double Lane(int col) // 세로 통로: 열 사이의 오른쪽부터 (왼쪽에는 "거짓" 글자와 조건 글이 있다). 같은 단계로 가는 선은 한 통로로 모인다
+        {
+            if (!_lanes.Contains(target.Id)) _lanes.Add(target.Id);
+            return X(col) + CellWidth + 82 - _lanes.IndexOf(target.Id) % 5 * LaneGap;
+        }
         Point[] points;
-        Point label = new(from.Right + 8, midA - 18);
-        if (b.Col == a.Col && b.Row > a.Row && ColumnFree(a.Col, a.Row, b.Row))
+        if (!isElse && b.Col == a.Col && b.Row > a.Row && ColumnFree(a.Col, a.Row, b.Row))
         {
             points = new[] { new Point(centerA, from.Bottom), new Point(centerB, to.Top) };
-            label = new Point(centerA - 20, from.Bottom + 5);
+        }
+        else if (!isElse && b.Row == a.Row + 1)
+        {
+            double between = Channel(b.Row, centerA, centerB, leaving: true);
+            points = new[] { new Point(centerA, from.Bottom), new Point(centerA, between), new Point(centerB, between), new Point(centerB, to.Top) };
+        }
+        else if (!isElse)
+        {
+            double lane = Lane(b.Col < a.Col && b.Row > a.Row ? a.Col - 1 : a.Col), below = Channel(a.Row + 1, centerA, lane, leaving: true), above = Channel(b.Row, lane, centerB, leaving: false);
+            points = new[] { new Point(centerA, from.Bottom), new Point(centerA, below), new Point(lane, below), new Point(lane, above), new Point(centerB, above), new Point(centerB, to.Top) };
         }
         else if (b.Row == a.Row && b.Col > a.Col && RowFree(a.Row, a.Col, b.Col))
         {
-            points = new[] { new Point(from.Right, midA), new Point(to.Left + (target == StepKind.Wait ? to.Height * Notch : 0), midB) };
+            points = new[] { new Point(from.Right, midA), new Point(to.Left + (target.Kind == StepKind.Wait ? to.Height * Notch : 0), midB) };
         }
-        else if (b.Col > a.Col && RowFree(a.Row, a.Col, b.Col) && Free(b.Col, a.Row) && ColumnFree(b.Col, a.Row, b.Row))
+        else if (b.Col > a.Col && RowFree(a.Row, a.Col, b.Col + 1) && ColumnFree(b.Col, a.Row, b.Row) && (b.Row > a.Row || target.Kind == StepKind.End))
         {
             points = new[] { new Point(from.Right, midA), new Point(centerB, midA), new Point(centerB, b.Row > a.Row ? to.Top : to.Bottom) };
         }
         else
         {
-            // 되돌아가는 선과 막힌 선: 오른쪽 통로로 돌아간다 (통로마다 조금씩 비켜서)
-            double lane = X(Math.Max(a.Col, b.Col)) + CellWidth + 18 + lanes++ * LaneGap;
-            points = new[] { new Point(from.Right, midA), new Point(lane, midA), new Point(lane, midB), new Point(to.Right, midB) };
+            int last = Math.Max(a.Col, b.Col), col = RowFree(a.Row, a.Col, last + 1) ? last : a.Col;
+            double lane = Lane(col);
+            if (target.Kind == StepKind.End && (col == b.Col || col == b.Col - 1)) // 종료에서는 나가는 선이 없어 옆으로 들어가도 섞이지 않는다
+            {
+                points = new[] { new Point(from.Right, midA), new Point(lane, midA), new Point(lane, midB), new Point(col == b.Col ? to.Right : to.Left, midB) };
+            }
+            else
+            {
+                double above = Channel(b.Row, lane, centerB, leaving: false);
+                points = new[] { new Point(from.Right, midA), new Point(lane, midA), new Point(lane, above), new Point(centerB, above), new Point(centerB, to.Top) };
+            }
         }
         string text = step.Kind == StepKind.If ? (isElse ? "거짓" : "참") : isElse ? "실패" : "";
+        Point label = isElse ? new(from.Right + 8, midA - 18) : new(centerA - 20, from.Bottom + 5);
         return new FlowEdgeViewModel(step.Id, isElse, Line(points), Arrow(points[^2], points[^1]), text, label.X, label.Y)
         {
             State = runView ? EdgeState.Dimmed : EdgeState.Normal,

@@ -27,6 +27,9 @@ public sealed partial class StepEditorViewModel : ObservableObject
     [ObservableProperty] string nextTarget;
     [ObservableProperty] string elseTarget;
     [ObservableProperty] bool breakpoint;
+
+    /// <summary>[단계 추가]로 넣는 단계를 거짓(실패) 쪽에 둔다. 단계를 고를 때마다 꺼진 채로 시작한다.</summary>
+    [ObservableProperty] bool addToElse;
     [ObservableProperty] string preview = "";
     [ObservableProperty] string hintSource = "";
     [ObservableProperty] string checkResult = "";
@@ -77,6 +80,8 @@ public sealed partial class StepEditorViewModel : ObservableObject
     public string NextLabel => IsIf ? "참" : HasElse ? "성공" : "다음";
 
     public string ElseLabel => IsIf ? "거짓" : IsWait ? "실패, 시간 초과" : "실패";
+
+    public string AddToElseLabel => IsIf ? "거짓 쪽에 추가" : "실패 쪽에 추가";
 
     public string ConditionHelp => IsIf
         ? "변수 {KerfWidth}, 다른 단계 메시지의 항목 {03:3.1.2.3}을 비교합니다. 둘 다 숫자면 숫자로 비교합니다."

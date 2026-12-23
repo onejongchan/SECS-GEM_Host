@@ -291,6 +291,10 @@
                             <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}" Padding="8,1,2,1" Visibility="{Binding IsEditing, Converter={StaticResource Visible}}">
                                 <DockPanel ToolTip="고른 단계 뒤에 넣습니다. 종료 단계를 골랐으면 그 앞에, 고른 단계가 없으면 끝에 넣습니다.">
                                     <TextBlock Text="단계 추가" VerticalAlignment="Top" Margin="0,5,6,0"/>
+                                    <CheckBox DockPanel.Dock="Right" Height="24" VerticalAlignment="Top" Margin="8,0,6,0" AutomationProperties.AutomationId="AddToElse"
+                                              Content="{Binding StepEditor.AddToElseLabel, FallbackValue=실패 쪽에 추가}" IsChecked="{Binding StepEditor.AddToElse, FallbackValue=False}"
+                                              IsEnabled="{Binding StepEditor.HasElse, FallbackValue=False}" ToolTipService.ShowOnDisabled="True"
+                                              ToolTip="고른 단계가 거짓이거나 실패일 때 가는 쪽(오른쪽)에 넣습니다. 비어 있던 쪽에 송신, 대기, 지연, 변수 설정을 넣으면 FAIL 종료도 함께 넣습니다. IF 조건, 메시지 송신, 수신 대기를 골랐을 때 쓸 수 있습니다."/>
                                     <ItemsControl ItemsSource="{Binding Palette}" Focusable="False">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>

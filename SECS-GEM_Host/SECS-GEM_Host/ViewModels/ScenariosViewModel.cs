@@ -245,7 +245,10 @@ public sealed partial class ScenariosViewModel : ObservableObject
     [RelayCommand]
     void ShowSettings() => Flow.SelectedNode = null;
 
-    /// <summary>[단계 추가]: 고른 단계 뒤에(종료 단계를 골랐으면 그 앞에) 새 단계를 넣는다. 고른 단계가 없으면 성공 경로의 끝에 넣는다.</summary>
+    /// <summary>
+    /// [단계 추가]: 고른 단계 뒤에(종료 단계를 골랐으면 그 앞에) 새 단계를 넣는다. 고른 단계가 없으면 성공 경로의 끝에 넣는다.
+    /// [거짓 쪽에 추가]를 켰으면 고른 단계의 거짓(실패) 쪽에 넣는다. 그 자리에 있던 단계는 새 단계 뒤로 잇고, 없었으면 FAIL 종료를 함께 넣는다.
+    /// </summary>
     [RelayCommand]
     void AddStep(StepKind kind)
     {
@@ -253,6 +256,7 @@ public sealed partial class ScenariosViewModel : ObservableObject
         if (!IsEditing) ShowEditor();
         var steps = Working.Steps;
         var step = new ScenarioStep { Id = NextId(), Kind = kind };
+        bool toElse = StepEditor is { AddToElse: true };
         switch (kind)
         {
             case StepKind.Send: step.Message = _store.Messages.FirstOrDefault()?.Name ?? ""; break;
@@ -260,6 +264,13 @@ public sealed partial class ScenariosViewModel : ObservableObject
             case StepKind.If: step.Conditions.Add(new Condition { Left = "{변수}", Op = CompareOp.Equal, Right = "0" }); break;
             case StepKind.Delay: step.Seconds = 1; break;
             case StepKind.SetVariable: step.Set.Add(new Assignment { Variable = "Count", Value = "0" }); break;
+            case StepKind.End when toElse: step.Result = EndResult.Fail; break; // 거짓 쪽은 종료가 없어도 FAIL이다
+        }
+        // 새 단계 뒤로 잇기. 거짓 쪽에 넣은 IF는 거짓일 때 그리로 간다 (둘 다 거짓이면 원래 가던 곳)
+        void LinkRest(string? id, bool onElse)
+        {
+            if (kind == StepKind.If && onElse) step.Else = id;
+            else if (kind != StepKind.End) step.Next = id;
         }
         var anchor = Flow.SelectedNode?.Step;
         var seen = new HashSet<string>(); // 되돌아가는 선이 있어도 한 바퀴만 따라간다
@@ -274,27 +285,35 @@ public sealed partial class ScenariosViewModel : ObservableObject
                 if (s.Next == anchor.Id) s.Next = step.Id;
                 if (s.Else == anchor.Id) s.Else = step.Id;
             }
-            if (kind != StepKind.End) step.Next = anchor.Id;
+            LinkRest(anchor.Id, onElse: anchor.Result == EndResult.Fail);
             steps.Insert(steps.IndexOf(anchor), step);
         }
         else
         {
-            if (kind != StepKind.End) step.Next = anchor.Next;
-            anchor.Next = step.Id;
+            LinkRest(toElse ? anchor.Else : anchor.Next, toElse);
+            if (toElse) anchor.Else = step.Id;
+            else anchor.Next = step.Id;
             steps.Insert(steps.IndexOf(anchor) + 1, step);
+            if (toElse && step.Next == null && kind is not (StepKind.If or StepKind.End))
+            {
+                // 빈 거짓 쪽은 FAIL이지만 새 단계 뒤가 비면 PASS로 끝난다
+                var fail = new ScenarioStep { Id = NextId(), Kind = StepKind.End, Result = EndResult.Fail };
+                step.Next = fail.Id;
+                steps.Insert(steps.IndexOf(step) + 1, fail);
+            }
         }
         StepChanged();
         Flow.Select(step.Id);
     }
 
-    /// <summary>단계를 지운다. 이 단계로 오던 선은 이 단계의 다음 단계로 잇는다.</summary>
+    /// <summary>단계를 지운다. 이 단계로 오던 선은 이 단계의 다음 단계로 잇는다 (거짓 쪽의 IF는 넣을 때처럼 거짓 쪽으로).</summary>
     public void DeleteStep(ScenarioStep step)
     {
         if (Working == null || IsRunning) return;
         foreach (var s in Working.Steps)
         {
             if (s.Next == step.Id) s.Next = step.Next;
-            if (s.Else == step.Id) s.Else = step.Next;
+            if (s.Else == step.Id) s.Else = step.Kind == StepKind.If ? step.Else : step.Next;
         }
         Working.Steps.Remove(step);
         Flow.SelectedNode = null;
