@@ -61,7 +61,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    void Save() => Status = Apply() ?? $"저장했습니다 ({DateTime.Now:HH:mm:ss}). 연결 중이면 다시 연결할 때 적용됩니다.";
+    void Save() => Status = Apply() ?? $"저장했습니다 ({DateTime.Now:HH:mm:ss}). 다음 연결부터 적용됩니다.";
 
     [RelayCommand]
     void OpenFolder() => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_store.Root}\"") { UseShellExecute = true });

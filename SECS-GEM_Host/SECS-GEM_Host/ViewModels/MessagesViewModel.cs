@@ -65,7 +65,7 @@ public sealed partial class MessagesViewModel : ObservableObject
         Editor = newValue == null ? null : new PresetEditorViewModel(newValue.Clone(), newValue.Name, this);
     }
 
-    /// <summary>이름으로 연다 (시나리오 단계의 [메시지 설정 열기]).</summary>
+    /// <summary>이름으로 연다 (송신 단계 설정의 [열기]).</summary>
     public void Open(string name)
     {
         if (Items.FirstOrDefault(m => m.Name == name) is { } preset) Selected = preset;
@@ -84,7 +84,7 @@ public sealed partial class MessagesViewModel : ObservableObject
     {
         if (Template is not { } spec)
         {
-            _dialogs.Info("[새 메시지] 옆 목록에서 표준 메시지를 고르세요.");
+            _dialogs.Info("[새로 만들기] 옆 목록에서 표준 메시지를 고르세요.");
             return;
         }
         CreateFrom(spec.Message, $"{spec.Id} {spec.Name}");
@@ -149,7 +149,7 @@ public sealed partial class MessagesViewModel : ObservableObject
         try
         {
             var reply = await _session.Connection.SendAsync(message);
-            e.SendResult = $"{DateTime.Now:HH:mm:ss} {message.Name} 보냄" + (reply == null ? "" : $" → 회신 {reply.Name}\n{reply}");
+            e.SendResult = $"{DateTime.Now:HH:mm:ss} {message.Name} 보냄" + (reply == null ? "" : $", 회신 {reply.Name}\n{reply}");
         }
         catch (Exception ex) { e.SendResult = $"{message.Name} 송신 실패: {ex.Message}"; }
     }
@@ -167,7 +167,7 @@ public sealed partial class MessagesViewModel : ObservableObject
     }
 
     internal List<string> Usages(string name) => _store.Scenarios
-        .SelectMany(s => s.Steps.Where(step => step.Kind == StepKind.Send && step.Message == name).Select(step => $"{s.Name} · {step.Id}단계"))
+        .SelectMany(s => s.Steps.Where(step => step.Kind == StepKind.Send && step.Message == name).Select(step => $"{s.Name} {step.Id}단계"))
         .ToList();
 
     /// <summary>미리보기·바로 보내기에 쓰는 변수값: 이 설정을 쓰는 첫 시나리오의 처음 값.</summary>
@@ -176,7 +176,7 @@ public sealed partial class MessagesViewModel : ObservableObject
         var scenario = _store.Scenarios.FirstOrDefault(s => s.Steps.Any(step => step.Kind == StepKind.Send && step.Message == (e.OriginalName ?? e.Preset.Name)));
         var values = new Dictionary<string, string>();
         foreach (var v in scenario?.Variables ?? new()) values[v.Variable.Trim()] = v.Value;
-        e.LookupSource = scenario == null ? "이 설정을 쓰는 시나리오가 없어 {변수}는 채우지 못합니다." : $"{{변수}}는 시나리오 '{scenario.Name}'의 처음 값으로 채웠습니다.";
+        e.LookupSource = scenario == null ? "이 설정을 쓰는 시나리오가 없어 변수를 채우지 못합니다." : $"변수는 '{scenario.Name}'의 처음 값";
         return name => values.TryGetValue(name, out var value) ? value : null;
     }
 
@@ -390,7 +390,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         try { Preview = Preset.Build(_owner.Lookup(this)).ToString(); }
         catch (FormatException ex) { Preview = $"아직 채울 수 없음: {ex.Message}"; }
         var used = _owner.Usages(OriginalName ?? Preset.Name);
-        Usages = used.Count == 0 ? "이 설정을 쓰는 시나리오 단계가 없습니다." : string.Join(Environment.NewLine, used);
+        Usages = used.Count == 0 ? "없음" : string.Join(Environment.NewLine, used);
     }
 
     void Edit(Action change)
@@ -472,8 +472,11 @@ public sealed partial class ItemRowViewModel : ObservableObject
 
     public bool IsList => Format == SecsFormat.L;
 
-    /// <summary>설정 방식: 고정값, 또는 실행할 때 채우는 변수.</summary>
-    public string Mode => IsList ? $"L [{Item.Items.Count}]" : ScenarioText.Names(Value).Any() ? "변수" : "고정값";
+    /// <summary>L의 값 칸에 쓰는 하위 항목 수.</summary>
+    public string ListCount => $"항목 {Item.Items.Count}개";
+
+    /// <summary>설정 방식: 고정값, 또는 실행할 때 채우는 변수. L은 비운다.</summary>
+    public string Mode => IsList ? "" : ScenarioText.Names(Value).Any() ? "변수" : "고정값";
 
     partial void OnNameChanged(string value)
     {

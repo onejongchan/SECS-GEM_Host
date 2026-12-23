@@ -1,5 +1,8 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Data;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SecsGem;
@@ -9,6 +12,9 @@ using SECS_GEM_Host.Services;
 using Condition = SecsGem.Simulation.Scenarios.Condition;
 
 namespace SECS_GEM_Host.ViewModels;
+
+/// <summary>[단계 추가]의 한 칸: 종류, 이름, 흐름도와 같은 기호.</summary>
+public sealed record PaletteItem(StepKind Value, string Text, Geometry Shape);
 
 /// <summary>
 /// "시나리오": 목록, 흐름 편집(흐름도 + 단계 설정), 실행 화면(진행, 문제 단계, 판정 근거, 통신 로그).
@@ -52,6 +58,9 @@ public sealed partial class ScenariosViewModel : ObservableObject
         _navigator = navigator;
         _messages = messages;
         _settings = settings;
+        var list = new ListCollectionView(Items);
+        list.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Scenario.Role)));
+        List = list;
         Flow.Selected += OnNodeSelected;
         store.ScenariosChanged += Reload;
         store.MessagesChanged += () =>
@@ -70,6 +79,9 @@ public sealed partial class ScenariosViewModel : ObservableObject
 
     public ObservableCollection<Scenario> Items { get; } = new();
 
+    /// <summary>역할(Host, Equipment)로 묶은 목록.</summary>
+    public ICollectionView List { get; }
+
     public FlowViewModel Flow { get; } = new();
 
     /// <summary>시나리오 변수와 처음 값 (실행할 때 입력값).</summary>
@@ -81,10 +93,9 @@ public sealed partial class ScenariosViewModel : ObservableObject
 
     public string VersionText => Working == null ? "" : Selected == null ? "저장 전" : $"v{Working.Version}";
 
-    public string RoleBadge => Working == null ? "" : Options.RoleText(Working.Role);
-
-    /// <summary>palette: 흐름도에 더할 단계 종류.</summary>
-    public IReadOnlyList<Option<StepKind>> Palette { get; } = Enum.GetValues<StepKind>().Select(k => new Option<StepKind>(k, Options.KindText(k))).ToArray();
+    /// <summary>흐름도에 더할 단계 종류와 그 기호.</summary>
+    public IReadOnlyList<PaletteItem> Palette { get; } =
+        Enum.GetValues<StepKind>().Select(k => new PaletteItem(k, Options.KindText(k), FlowViewModel.Symbol(k, 22, 12))).ToArray();
 
     public IReadOnlyList<string> ExpectSuggestions
     {
@@ -182,13 +193,13 @@ public sealed partial class ScenariosViewModel : ObservableObject
     {
         if (Working == null) return;
         var found = ScenarioCheck.Problems(Working, _store.FindMessage);
-        Problems = found.Count == 0 ? "검사 통과 — 문제가 없습니다." : string.Join(Environment.NewLine, found);
+        Problems = found.Count == 0 ? "검사했습니다. 문제가 없습니다." : string.Join(Environment.NewLine, found);
     }
 
     [RelayCommand]
     void CloseProblems() => Problems = "";
 
-    /// <summary>머리의 [흐름 편집]/[실행 화면] 전환 단추 (체크가 바뀌면 화면을 바꾼다).</summary>
+    /// <summary>도구 모음의 [흐름 편집]/[실행 화면] 전환 단추 (체크가 바뀌면 화면을 바꾼다).</summary>
     public bool EditorChecked
     {
         get => IsEditing;
@@ -221,7 +232,7 @@ public sealed partial class ScenariosViewModel : ObservableObject
         LoadRunFlow();
     }
 
-    /// <summary>실행 화면의 [판정 조건 열기]: 흐름 편집으로 가서 그 단계를 고른다.</summary>
+    /// <summary>실행 화면 오른쪽의 [편집]: 흐름 편집으로 가서 그 단계를 고른다.</summary>
     [RelayCommand]
     void EditStep(string? stepId)
     {
@@ -234,7 +245,7 @@ public sealed partial class ScenariosViewModel : ObservableObject
     [RelayCommand]
     void ShowSettings() => Flow.SelectedNode = null;
 
-    /// <summary>palette: 고른 단계 뒤에(종료 단계를 골랐으면 그 앞에) 새 단계를 넣는다.</summary>
+    /// <summary>[단계 추가]: 고른 단계 뒤에(종료 단계를 골랐으면 그 앞에) 새 단계를 넣는다. 고른 단계가 없으면 성공 경로의 끝에 넣는다.</summary>
     [RelayCommand]
     void AddStep(StepKind kind)
     {
@@ -251,7 +262,9 @@ public sealed partial class ScenariosViewModel : ObservableObject
             case StepKind.SetVariable: step.Set.Add(new Assignment { Variable = "Count", Value = "0" }); break;
         }
         var anchor = Flow.SelectedNode?.Step;
-        if (anchor == null && steps.LastOrDefault(s => s.Kind != StepKind.End && s.Next == null) is { } tail) anchor = tail;
+        var seen = new HashSet<string>(); // 되돌아가는 선이 있어도 한 바퀴만 따라간다
+        if (anchor == null)
+            for (var s = steps.FirstOrDefault(); s != null && seen.Add(s.Id); s = Working.Find(s.Next)) anchor = s;
         if (anchor == null) steps.Add(step);
         else if (anchor.Kind == StepKind.End)
         {
@@ -362,8 +375,8 @@ public sealed partial class ScenariosViewModel : ObservableObject
     }
 
     internal IReadOnlyList<Option<string>> Targets(ScenarioStep self) =>
-        new[] { new Option<string>("", "(없음 — 여기서 끝)") }
-            .Concat(Working?.Steps.Where(s => s != self).Select(s => new Option<string>(s.Id, $"{s.Id} {Options.KindText(s.Kind)} · {Flow.Node(s.Id)?.Title}")) ?? Enumerable.Empty<Option<string>>())
+        new[] { new Option<string>("", "여기서 끝") }
+            .Concat(Working?.Steps.Where(s => s != self).Select(s => new Option<string>(s.Id, $"{s.Id} {Flow.Node(s.Id)?.Label}")) ?? Enumerable.Empty<Option<string>>())
             .ToList();
 
     internal void OpenMessage(string name)
@@ -478,7 +491,6 @@ public sealed partial class ScenariosViewModel : ObservableObject
             Flow.Edges.Clear();
         }
         OnPropertyChanged(nameof(VersionText));
-        OnPropertyChanged(nameof(RoleBadge));
         OnNodeSelected(null);
     }
 
@@ -517,7 +529,6 @@ public sealed partial class ScenariosViewModel : ObservableObject
         if (_restoring || Working == null) return;
         change(Working);
         IsDirty = true;
-        OnPropertyChanged(nameof(RoleBadge));
     }
 
     void OnNodeSelected(FlowNodeViewModel? node)

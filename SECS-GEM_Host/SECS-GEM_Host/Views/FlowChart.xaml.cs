@@ -14,7 +14,8 @@ public partial class FlowChart : UserControl
         var list = (ListBox)sender;
         Dispatcher.InvokeAsync(() =>
         {
-            if (list.SelectedItem != null && list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem) is FrameworkElement node) node.BringIntoView();
+            if (list.SelectedItem != null && list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem) is FrameworkElement node)
+                node.BringIntoView(new Rect(-20, -40, node.ActualWidth + 40, node.ActualHeight + 90)); // with its number above and its note below
         }, DispatcherPriority.Loaded);
     }
 }

@@ -26,7 +26,7 @@ public partial class VidQueryViewModel : ObservableObject
             if (!uint.TryParse(line, out var id)) { Response = $"잘못된 ID: {line}"; return; }
             ids.Add(Item.U4(id));
         }
-        if (ids.Count == 0) { Response = "Request에 ID를 입력하세요."; return; }
+        if (ids.Count == 0) { Response = "ID를 입력하세요."; return; }
 
         var body = Item.L(ids);
         try

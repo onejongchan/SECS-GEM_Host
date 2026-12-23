@@ -1,130 +1,118 @@
 <UserControl x:Class="SECS_GEM_Host.Views.HistoryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- DataContext: HistoryViewModel — 실행 기록과 두 실행 비교 -->
+    <!-- DataContext: HistoryViewModel. 실행 기록과 두 실행 비교 -->
     <UserControl.Resources>
-        <!-- 실행 결과 배지 (RunRecord.Outcome) -->
-        <DataTemplate x:Key="OutcomeBadge">
-            <Border x:Name="box" CornerRadius="3" Padding="6,0" Background="{StaticResource LineBrush}" VerticalAlignment="Center">
-                <TextBlock x:Name="text" Text="실행 중" FontSize="11.5" FontWeight="SemiBold"/>
-            </Border>
+        <!-- 실행 결과 글자 (RunRecord.Outcome) -->
+        <DataTemplate x:Key="Outcome">
+            <TextBlock x:Name="text" Text="실행 중" FontWeight="Bold" Margin="2,0"/>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Outcome}" Value="Passed">
-                    <Setter TargetName="box" Property="Background" Value="{StaticResource PassSoftBrush}"/>
                     <Setter TargetName="text" Property="Foreground" Value="{StaticResource PassBrush}"/>
                     <Setter TargetName="text" Property="Text" Value="PASS"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Outcome}" Value="Failed">
-                    <Setter TargetName="box" Property="Background" Value="{StaticResource FailSoftBrush}"/>
                     <Setter TargetName="text" Property="Foreground" Value="{StaticResource FailBrush}"/>
                     <Setter TargetName="text" Property="Text" Value="FAIL"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Outcome}" Value="Stopped">
-                    <Setter TargetName="text" Property="Foreground" Value="{StaticResource MutedBrush}"/>
                     <Setter TargetName="text" Property="Text" Value="중지"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
     </UserControl.Resources>
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="320"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
-
-        <Border Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
-            <DockPanel Margin="12">
-                <TextBlock DockPanel.Dock="Top" Text="실행 이력" Style="{StaticResource Title}"/>
-                <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding ScenarioNames}" SelectedItem="{Binding Filter}" Margin="0,0,0,8" AutomationProperties.Name="시나리오 거르기"/>
-                <ListBox ItemsSource="{Binding Runs}" SelectedItem="{Binding Selected}" HorizontalContentAlignment="Stretch" BorderThickness="0"
-                         AutomationProperties.Name="실행 목록" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="AutomationProperties.Name" Value="{Binding Id}"/>
-                            <Setter Property="Padding" Value="6,5"/>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel>
-                                <DockPanel>
-                                    <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource OutcomeBadge}"/>
-                                    <TextBlock FontWeight="SemiBold"><Run Text="{Binding Id, Mode=OneWay}"/> <Run Text="{Binding Scenario, Mode=OneWay}"/></TextBlock>
-                                </DockPanel>
-                                <TextBlock FontSize="11.5" Foreground="{StaticResource MutedBrush}">
-                                    <Run Text="{Binding Started, Mode=OneWay, StringFormat=yyyy-MM-dd HH:mm:ss}"/> · v<Run Text="{Binding ScenarioVersion, Mode=OneWay}"/> · <Run Text="{Binding Role, Mode=OneWay}"/>
-                                </TextBlock>
-                                <TextBlock Text="{Binding Summary}" FontSize="11.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </DockPanel>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource Tool}" Content="실행 화면에서 보기" Command="{Binding OpenRunCommand}"/>
+                <Button Style="{StaticResource Tool}" Content="문제 단계로 이동" Command="{Binding GoToProblemCommand}"/>
+                <Rectangle Style="{StaticResource ToolLine}"/>
+                <Button Style="{StaticResource Tool}" Content="입력값 불러오기" Command="{Binding LoadInputsCommand}" ToolTip="이 실행을 시작할 때의 변수값을 시나리오의 처음 값으로 넣습니다"/>
+                <Button Style="{StaticResource Tool}" Content="CSV로 내보내기" Command="{Binding ExportCommand}"/>
+            </StackPanel>
         </Border>
 
-        <DockPanel Grid.Column="1" Margin="12">
-            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,10">
-                <StackPanel>
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Content="실행 화면에서 보기" Command="{Binding OpenRunCommand}"/>
-                            <Button Content="문제 단계로 이동" Command="{Binding GoToProblemCommand}"/>
-                            <Button Content="입력값 불러오기" Command="{Binding LoadInputsCommand}" ToolTip="이 실행의 시작 변수값을 시나리오의 처음 값으로 넣습니다"/>
-                            <Button Content="결과 내보내기" Command="{Binding ExportCommand}" ToolTip="CSV 파일로 저장"/>
-                        </StackPanel>
-                        <TextBlock Text="실행 비교" Style="{StaticResource Title}" Margin="0" VerticalAlignment="Center"/>
-                    </DockPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="비교 기준" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource MutedBrush}"/>
-                        <ComboBox Width="420" ItemsSource="{Binding Candidates}" SelectedItem="{Binding Baseline}" AutomationProperties.Name="비교 기준">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Id}" FontWeight="SemiBold" Margin="0,0,6,0"/>
-                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OutcomeBadge}"/>
-                                        <TextBlock Margin="6,0,0,0"><Run Text="{Binding Scenario, Mode=OneWay}"/> · <Run Text="{Binding Started, Mode=OneWay, StringFormat=MM-dd HH:mm:ss}"/></TextBlock>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </StackPanel>
-                    <TextBlock Text="{Binding Conclusion}" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.AutomationId="Conclusion"/>
-                </StackPanel>
-            </Border>
+        <Grid Margin="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="440" MinWidth="200"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*" MinWidth="300"/>
+            </Grid.ColumnDefinitions>
 
-            <DataGrid ItemsSource="{Binding Rows}" AutomationProperties.Name="비교 표">
-                <DataGrid.RowStyle>
-                    <Style TargetType="DataGridRow">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsDifferent}" Value="True">
-                                <Setter Property="Background" Value="{StaticResource WarnSoftBrush}"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </DataGrid.RowStyle>
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="구분" Binding="{Binding Section}" Width="64"/>
-                    <DataGridTextColumn Header="항목" Binding="{Binding Item}" Width="180"/>
-                    <DataGridTextColumn Binding="{Binding Baseline}" Width="*">
-                        <DataGridTextColumn.Header>
-                            <TextBlock Text="{Binding DataContext.BaselineHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
-                        </DataGridTextColumn.Header>
-                    </DataGridTextColumn>
-                    <DataGridTextColumn Binding="{Binding Selected}" Width="*">
-                        <DataGridTextColumn.Header>
-                            <TextBlock Text="{Binding DataContext.SelectedHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
-                        </DataGridTextColumn.Header>
-                    </DataGridTextColumn>
-                    <DataGridTextColumn Header="차이" Binding="{Binding Diff}" Width="110">
-                        <DataGridTextColumn.ElementStyle>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{StaticResource FailBrush}"/>
-                                <Setter Property="FontWeight" Value="SemiBold"/>
+            <Border Style="{StaticResource Pane}">
+                <DockPanel>
+                    <Border Style="{StaticResource Caption}">
+                        <DockPanel LastChildFill="False">
+                            <TextBlock Style="{StaticResource CaptionText}" Text="실행 이력"/>
+                            <ComboBox DockPanel.Dock="Right" Width="210" MinHeight="21" VerticalAlignment="Center" ItemsSource="{Binding ScenarioNames}" SelectedItem="{Binding Filter}" AutomationProperties.Name="시나리오 거르기"/>
+                        </DockPanel>
+                    </Border>
+                    <DataGrid ItemsSource="{Binding Runs}" SelectedItem="{Binding Selected}" AutomationProperties.Name="실행 목록">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Setter Property="ToolTip" Value="{Binding Summary}"/>
                             </Style>
-                        </DataGridTextColumn.ElementStyle>
-                    </DataGridTextColumn>
-                </DataGrid.Columns>
-            </DataGrid>
-        </DockPanel>
-    </Grid>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="실행" Binding="{Binding Id}" Width="68"/>
+                            <DataGridTextColumn Header="시나리오" Binding="{Binding Scenario}" Width="*" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTemplateColumn Header="결과" Width="48" SortMemberPath="Outcome" CellTemplate="{StaticResource Outcome}"/>
+                            <DataGridTextColumn Header="시작" Binding="{Binding Started, StringFormat=MM-dd HH:mm:ss}" Width="104"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+            <GridSplitter Grid.Column="1"/>
+
+            <Border Grid.Column="2" Style="{StaticResource Pane}">
+                <DockPanel>
+                    <Border Style="{StaticResource Caption}">
+                        <DockPanel LastChildFill="False">
+                            <TextBlock Style="{StaticResource CaptionText}" Text="비교"/>
+                            <ComboBox DockPanel.Dock="Right" Width="330" MinHeight="21" VerticalAlignment="Center" ItemsSource="{Binding Candidates}" SelectedItem="{Binding Baseline}" AutomationProperties.Name="비교 기준">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Id}" Width="58"/>
+                                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Outcome}" Width="40"/>
+                                            <TextBlock Text="{Binding Started, StringFormat=MM-dd HH:mm:ss}" Margin="0,0,10,0"/>
+                                            <TextBlock Text="{Binding Scenario}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock DockPanel.Dock="Right" Text="기준" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        </DockPanel>
+                    </Border>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding Conclusion}" TextWrapping="Wrap" Margin="8,7" LineHeight="18" AutomationProperties.AutomationId="Conclusion"/>
+                    <DataGrid ItemsSource="{Binding Rows}" BorderThickness="0,1,0,0" BorderBrush="{StaticResource LineBrush}" CanUserSortColumns="False" AutomationProperties.Name="비교 표">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDifferent}" Value="True">
+                                        <Setter Property="FontWeight" Value="Bold"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="구분" Binding="{Binding Section}" Width="54"/>
+                            <DataGridTextColumn Header="항목" Binding="{Binding Item}" Width="130" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTextColumn Binding="{Binding Baseline}" Width="*" ElementStyle="{StaticResource LongText}">
+                                <DataGridTextColumn.Header>
+                                    <TextBlock Text="{Binding DataContext.BaselineHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                </DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{Binding Selected}" Width="*" ElementStyle="{StaticResource LongText}">
+                                <DataGridTextColumn.Header>
+                                    <TextBlock Text="{Binding DataContext.SelectedHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                </DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="차이" Binding="{Binding Diff}" Width="80"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
 </UserControl>

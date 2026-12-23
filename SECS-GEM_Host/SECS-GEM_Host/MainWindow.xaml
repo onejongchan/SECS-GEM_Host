@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:SECS_GEM_Host.ViewModels"
         xmlns:v="clr-namespace:SECS_GEM_Host.Views"
-        Title="SECS/GEM Host — 시나리오 시뮬레이터" Height="900" Width="1500" MinWidth="1100" MinHeight="680"
-        WindowStartupLocation="CenterScreen" FontFamily="Malgun Gothic" FontSize="13"
-        Background="{StaticResource PageBrush}" Foreground="{StaticResource InkBrush}">
+        Title="SECS/GEM Host" Height="900" Width="1500" MinWidth="1100" MinHeight="680"
+        WindowStartupLocation="CenterScreen" FontFamily="Malgun Gothic" FontSize="12"
+        Background="{StaticResource ChromeBrush}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:ScenariosViewModel}"><v:ScenariosView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:MessagesViewModel}"><v:MessagesView/></DataTemplate>
@@ -15,86 +15,81 @@
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
     </Window.Resources>
     <DockPanel>
-        <!-- 위쪽 띠: 프로젝트 · 역할 · 연결 -->
-        <Border DockPanel.Dock="Top" Background="{StaticResource TopBrush}" Padding="16,8">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <TextBlock Text="역할" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <ComboBox Width="340" AutomationProperties.Name="역할" ItemsSource="{Binding Settings.Roles}" DisplayMemberPath="Text" SelectedValuePath="Value"
+        <!-- 화면 탭과 연결 -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource StripBrush}">
+            <DockPanel Height="33">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                    <TextBlock Text="역할" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox Width="160" AutomationProperties.Name="역할" ItemsSource="{Binding Settings.Roles}" DisplayMemberPath="Text" SelectedValuePath="Value"
                               SelectedValue="{Binding Settings.Role}" IsEnabled="{Binding IsStarted, Converter={StaticResource Not}}"
-                              ToolTip="연결을 끊은 상태에서 바꿉니다. Equipment는 모의 장비로 동작합니다."/>
-                    <Border CornerRadius="12" Padding="10,3" Margin="12,0" VerticalAlignment="Center">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Background" Value="#334155"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding State}" Value="Selected"><Setter Property="Background" Value="#166534"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding State}" Value="Connected"><Setter Property="Background" Value="#92400E"/></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
-                                <Ellipse.Style>
-                                    <Style TargetType="Ellipse">
-                                        <Setter Property="Fill" Value="#94A3B8"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding State}" Value="Selected"><Setter Property="Fill" Value="#4ADE80"/></DataTrigger>
-                                            <DataTrigger Binding="{Binding State}" Value="Connected"><Setter Property="Fill" Value="#FBBF24"/></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Ellipse.Style>
-                            </Ellipse>
-                            <TextBlock Text="{Binding StateText}" Foreground="White" AutomationProperties.AutomationId="ConnectionState"/>
-                        </StackPanel>
-                    </Border>
-                    <Button Content="연결" Width="70" Style="{StaticResource Primary}" Command="{Binding ConnectCommand}"/>
-                    <Button Content="끊기" Width="70" Command="{Binding DisconnectCommand}"/>
+                              ToolTip="연결을 끊은 상태에서 바꿉니다" ToolTipService.ShowOnDisabled="True"/>
+                    <Button Content="연결" Width="60" Command="{Binding ConnectCommand}"/>
+                    <Button Content="끊기" Width="60" Command="{Binding DisconnectCommand}"/>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="SECS/GEM Host" Foreground="White" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    <TextBlock Text="시나리오 시뮬레이터" Foreground="#94A3B8" VerticalAlignment="Center" Margin="10,2,0,0"/>
-                    <Border CornerRadius="4" Background="#2B3A50" Padding="8,2" Margin="16,0,0,0" VerticalAlignment="Center" ToolTip="{Binding ProjectFolder}">
-                        <TextBlock Foreground="#E2E8F0"><Run Text="프로젝트" Foreground="#94A3B8"/> <Run Text="{Binding ProjectName, Mode=OneWay}"/></TextBlock>
-                    </Border>
-                    <TextBlock Text="{Binding Endpoint}" Foreground="#94A3B8" VerticalAlignment="Center" Margin="14,2,0,0"/>
-                </StackPanel>
+                <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" Background="Transparent" BorderThickness="0" Padding="4,5,0,0" AutomationProperties.Name="메뉴"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="tab" Height="28" Padding="14,0" Background="Transparent" BorderBrush="Transparent" BorderThickness="1,1,1,0">
+                                            <TextBlock Text="{Binding Title}" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="tab" Property="Background" Value="#E6E6E6"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="tab" Property="Background" Value="{StaticResource ChromeBrush}"/>
+                                                <Setter TargetName="tab" Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
             </DockPanel>
         </Border>
 
-        <!-- 왼쪽 메뉴 -->
-        <Border DockPanel.Dock="Left" Width="168" Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
-            <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" BorderThickness="0" Padding="0,8" AutomationProperties.Name="메뉴">
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
-                        <Setter Property="Cursor" Value="Hand"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="row" Padding="14,9" Margin="6,1" CornerRadius="5" Background="Transparent">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock x:Name="icon" Text="{Binding Icon}" FontFamily="{StaticResource Icons}" FontSize="15" Width="22" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                                            <TextBlock x:Name="text" Text="{Binding Title}" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="row" Property="Background" Value="{StaticResource CanvasBrush}"/>
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="row" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                            <Setter TargetName="icon" Property="Foreground" Value="{StaticResource AccentBrush}"/>
-                                            <Setter TargetName="text" Property="FontWeight" Value="SemiBold"/>
-                                            <Setter TargetName="text" Property="Foreground" Value="{StaticResource AccentBrush}"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ListBox.ItemContainerStyle>
-            </ListBox>
+        <!-- 상태 표시줄: HSMS 상태, 연결 정보, 프로젝트 폴더 -->
+        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+            <DockPanel Height="23" LastChildFill="False">
+                <Border Padding="12,0" MinWidth="110">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsStarted}" Value="True"><Setter Property="Background" Value="{StaticResource HoldFillBrush}"/></DataTrigger>
+                                <DataTrigger Binding="{Binding State}" Value="Selected">
+                                    <Setter Property="Background" Value="{StaticResource PassBrush}"/>
+                                    <Setter Property="TextElement.Foreground" Value="White"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding StateText}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AutomationId="ConnectionState"/>
+                </Border>
+                <ItemsControl ItemsSource="{Binding Link}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="#D0D0D0" BorderThickness="0,0,1,0" Padding="10,0">
+                                <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ProjectFolder, Mode=OneWay}" VerticalAlignment="Center" Margin="10,0" ToolTip="프로젝트 폴더"/>
+            </DockPanel>
         </Border>
 
         <ContentControl Content="{Binding SelectedPage.Content}" Focusable="False"/>

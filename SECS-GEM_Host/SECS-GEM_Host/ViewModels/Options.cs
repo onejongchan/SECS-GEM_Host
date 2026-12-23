@@ -13,20 +13,20 @@ public static class Options
 
     public static IReadOnlyList<Option<ScenarioRole>> Roles { get; } = new Option<ScenarioRole>[]
     {
-        new(ScenarioRole.Host, "Host — 명령 송신 · 이벤트 수신"),
-        new(ScenarioRole.Equipment, "Equipment — 명령 회신 · 이벤트 송신 (모의 장비)"),
+        new(ScenarioRole.Host, "Host"),
+        new(ScenarioRole.Equipment, "Equipment (모의 장비)"),
     };
 
     public static IReadOnlyList<Option<HsmsMode>> Modes { get; } = new Option<HsmsMode>[]
     {
-        new(HsmsMode.Active, "Active — 상대에게 접속"),
-        new(HsmsMode.Passive, "Passive — 접속을 기다림"),
+        new(HsmsMode.Active, "Active (상대에게 접속)"),
+        new(HsmsMode.Passive, "Passive (접속을 기다림)"),
     };
 
     public static IReadOnlyList<Option<EndResult>> Results { get; } = new Option<EndResult>[]
     {
-        new(EndResult.Pass, "PASS — 성공으로 끝냄"),
-        new(EndResult.Fail, "FAIL — 실패로 끝냄"),
+        new(EndResult.Pass, "PASS"),
+        new(EndResult.Fail, "FAIL"),
     };
 
     public static IReadOnlyList<SecsFormat> Formats { get; } = Enum.GetValues<SecsFormat>();
@@ -42,6 +42,17 @@ public static class Options
     };
 
     public static string RoleText(ScenarioRole role) => role == ScenarioRole.Host ? "Host" : "Equipment";
+
+    /// <summary>실행 요약. PASS면 단계 수만 쓴다 (결과는 옆에 따로 나온다).</summary>
+    public static string Summary(RunRecord run) => run.Outcome == RunOutcome.Passed ? $"{run.Steps.Count}단계 실행" : run.Summary;
+
+    public static string OutcomeText(RunOutcome outcome) => outcome switch
+    {
+        RunOutcome.Passed => "PASS",
+        RunOutcome.Failed => "FAIL",
+        RunOutcome.Stopped => "중지",
+        _ => "실행 중",
+    };
 
     /// <summary>걸린 시간: 1초 밑은 ms로 (같은 PC끼리는 몇 ms라 0.0초로 보이지 않게).</summary>
     public static string Duration(double seconds) => seconds < 1 ? $"{seconds * 1000:0.#} ms" : $"{seconds:0.00}초";

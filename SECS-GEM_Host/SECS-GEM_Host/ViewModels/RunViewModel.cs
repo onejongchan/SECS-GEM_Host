@@ -7,7 +7,7 @@ namespace SECS_GEM_Host.ViewModels;
 
 /// <summary>
 /// 실행 화면: 실행 중이면 진행 알림으로, 끝난 실행(이력)이면 기록으로 채운다.
-/// 통신 로그·판정 이력·변수 값과, 흐름도에서 고른 단계의 판정 근거(기준값·실제값·차이·경로)를 보인다.
+/// 통신 로그·판정·변수와, 흐름도에서 고른 단계의 판정 근거(기준값·실제값·차이·경로)를 보인다.
 /// </summary>
 public sealed partial class RunViewModel : ObservableObject
 {
@@ -16,9 +16,12 @@ public sealed partial class RunViewModel : ObservableObject
     readonly DateTime _started = DateTime.Now;
     DispatcherTimer? _timer;
 
-    [ObservableProperty] string title = "실행 중";
     [ObservableProperty] RunOutcome outcome = RunOutcome.Running;
+
+    /// <summary>끝난 뒤 한 줄 결과 (실행 중에는 비어 있다).</summary>
     [ObservableProperty] string summary = "";
+
+    /// <summary>실행 중에 지금 하는 일 (끝나면 비운다).</summary>
     [ObservableProperty] string status = "";
     [ObservableProperty] string elapsed = "";
     [ObservableProperty] string counts = "";
@@ -54,17 +57,10 @@ public sealed partial class RunViewModel : ObservableObject
 
     public ObservableCollection<VariableRow> Variables { get; } = new();
 
-    public string OutcomeText => Outcome switch
-    {
-        RunOutcome.Running => "실행 중",
-        RunOutcome.Passed => "검증 통과",
-        RunOutcome.Failed => "검증 실패",
-        _ => "중지됨",
-    };
+    public string OutcomeText => Options.OutcomeText(Outcome);
 
-    public string Subtitle => Record == null
-        ? $"시나리오 v{Scenario.Version} · {Options.RoleText(Scenario.Role)}"
-        : $"시나리오 v{Record.ScenarioVersion} · {Options.RoleText(Record.Role)} · {Record.Started:yyyy-MM-dd HH:mm:ss}";
+    /// <summary>어느 실행인지: 번호, 시작 시각, 시나리오 버전.</summary>
+    public string Title => Record == null ? $"v{Scenario.Version}" : $"{Record.Id}  {Record.Started:yyyy-MM-dd HH:mm:ss}  v{Record.ScenarioVersion}";
 
     partial void OnOutcomeChanged(RunOutcome value) => OnPropertyChanged(nameof(OutcomeText));
 
@@ -91,7 +87,7 @@ public sealed partial class RunViewModel : ObservableObject
                 if (Detail?.StepId == step.StepId) ShowStep(step.StepId);
                 break;
             case RunEvent.LogAdded:
-                Log.Add(new LogRow(update.Entry!));
+                Log.Add(new LogRow(update.Entry!, Scenario.Role));
                 break;
             case RunEvent.LogChanged:
                 Log.FirstOrDefault(row => row.Entry == update.Entry)?.Refresh();
@@ -102,7 +98,7 @@ public sealed partial class RunViewModel : ObservableObject
             case RunEvent.Paused:
                 _flow.MarkPaused(update.StepId);
                 _flow.Select(update.StepId);
-                Status = $"{update.StepId}단계 앞에서 멈춤 — [한 단계] 또는 [계속]";
+                Status = $"{update.StepId}단계 앞에서 멈춤";
                 break;
             case RunEvent.Resumed:
                 if (_flow.Node(update.StepId) is { State: NodeState.Paused } node) node.State = NodeState.Pending;
@@ -124,16 +120,10 @@ public sealed partial class RunViewModel : ObservableObject
         _timer?.Stop();
         _timer = null;
         Record = record;
-        Title = record.Id.Length > 0 ? record.Id : "실행";
         Outcome = record.Outcome;
-        Summary = record.Summary;
+        Summary = Options.Summary(record);
         Elapsed = Options.Duration(record.Seconds);
-        Status = record.Outcome switch
-        {
-            RunOutcome.Passed => "끝까지 통과했습니다.",
-            RunOutcome.Stopped => "사용자가 멈췄습니다.",
-            _ => record.ProblemStep is { } problem ? $"문제 단계: {problem} — 흐름도의 빨간 단계를 눌러 판정 근거를 보세요." : "실패",
-        };
+        Status = "";
         _last.Clear();
         Log.Clear();
         Judgements.Clear();
@@ -146,11 +136,11 @@ public sealed partial class RunViewModel : ObservableObject
             _flow.MarkFinished(step);
             foreach (var j in step.Judgements) Judgements.Add(new JudgementRow(step.StepId, j));
         }
-        if (_flow.Node(record.ProblemStep) is { } problemNode) problemNode.IsProblem = true;
-        foreach (var entry in record.Log) Log.Add(new LogRow(entry));
+        _flow.MarkProblem(record.ProblemStep);
+        foreach (var entry in record.Log) Log.Add(new LogRow(entry, record.Role));
         var inputs = record.Inputs.ToDictionary(v => v.Variable, v => v.Value);
         foreach (var v in record.Variables) Variables.Add(new VariableRow(v.Variable, v.Value, inputs.TryGetValue(v.Variable, out var start) ? start : ""));
-        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(Title));
         UpdateCounts();
         ShowStep(_flow.SelectedNode?.Id ?? record.ProblemStep);
     }
@@ -162,47 +152,48 @@ public sealed partial class RunViewModel : ObservableObject
         Detail = step == null ? null : new StepDetailViewModel(step, _last.GetValueOrDefault(step.Id));
     }
 
-    public StepResult? LastResult(string stepId) => _last.GetValueOrDefault(stepId);
-
     void SetVariable(Assignment variable, bool changed = true)
     {
         if (Variables.FirstOrDefault(v => v.Name == variable.Variable) is { } row) row.Value = variable.Value;
         else Variables.Add(new VariableRow(variable.Variable, variable.Value, changed ? "" : variable.Value));
     }
 
-    void UpdateCounts() => Counts = $"송신 {Log.Count(l => l.Sent)} · 수신 {Log.Count(l => !l.Sent)} · 판정 {Judgements.Count} (거짓 {Judgements.Count(j => !j.Passed)})";
+    void UpdateCounts()
+    {
+        int wrong = Judgements.Count(j => !j.Passed);
+        Counts = $"송신 {Log.Count(l => l.Sent)}  수신 {Log.Count(l => !l.Sent)}  판정 {Judgements.Count}" + (wrong > 0 ? $" (거짓 {wrong})" : "");
+    }
 }
 
 /// <summary>고른 단계 하나의 결과와 판정 근거.</summary>
 public sealed class StepDetailViewModel
 {
-    const double BarWidth = 280;
+    const double ScaleWidth = 300, ScaleLower = ScaleWidth * 0.25, ScaleUpper = ScaleWidth * 0.75;
 
     public StepDetailViewModel(ScenarioStep step, StepResult? result)
     {
         StepId = step.Id;
-        Header = $"{step.Id} {Options.KindText(step.Kind)}" + (step.Title.Length > 0 ? $" — {step.Title}" : "");
+        Header = $"{step.Id} {Options.KindText(step.Kind)}";
+        Title = step.Title;
         Outcome = result?.Outcome;
         OutcomeText = result == null ? "실행되지 않음" : (step.Kind, result.Outcome) switch
         {
             (_, StepOutcome.Running) => "실행 중",
-            (StepKind.If, StepOutcome.Passed) => $"참 경로 → {step.Next ?? "끝 (PASS)"}",
-            (StepKind.If, StepOutcome.Branched) => $"거짓 경로 → {step.Else}",
-            (StepKind.If, _) => "거짓 — 갈 곳이 없어 FAIL",
             (StepKind.End, StepOutcome.Passed) => "PASS로 끝남",
             (StepKind.End, _) => "FAIL로 끝남",
-            (_, StepOutcome.Passed) => $"성공 → {step.Next ?? "끝 (PASS)"}",
-            (_, StepOutcome.Branched) => $"실패 경로 → {step.Else}",
-            _ => "실패 — 여기서 FAIL",
+            (_, StepOutcome.Passed) => $"{(step.Kind == StepKind.If ? "참" : "성공")}, {(step.Next == null ? "PASS로 끝남" : $"{step.Next}단계로")}",
+            (_, StepOutcome.Branched) => $"{(step.Kind == StepKind.If ? "거짓" : "실패")}, {step.Else}단계로",
+            _ => $"{(step.Kind == StepKind.If ? "거짓" : "실패")}, FAIL로 끝남",
         };
-        Detail = result?.Detail ?? "";
+        Detail = result is { Judgements.Count: 0 } && step.Kind != StepKind.End ? result.Detail : ""; // 판정이 있으면 표에 다 있다
         Message = result?.Message ?? "";
         Judgements = result?.Judgements.Select(j => new JudgementRow(step.Id, j)).ToList() ?? new();
         Values = result?.Values.Select(v => $"{v.Variable} = {v.Value}").ToList() ?? new();
-        Seconds = result == null ? "" : $"{result.Started:HH:mm:ss.fff} · {Options.Duration(result.Seconds)}";
+        Seconds = result == null ? "" : $"{result.Started:HH:mm:ss.fff}, {Options.Duration(result.Seconds)}";
 
-        // 같은 값의 하한(>=, >)과 상한(<=, <) 조건이 있으면 범위 막대로 보인다
+        // 같은 값의 하한(>=, >)과 상한(<=, <) 조건이 있으면 눈금으로 보인다
         if (result == null) return;
+        Note = string.Join(Environment.NewLine, result.Judgements.Where(j => !j.Passed && j.Note.Length > 0).Select(j => j.Note));
         var lower = result.Judgements.FirstOrDefault(j => j.Op is CompareOp.GreaterOrEqual or CompareOp.Greater && ScenarioText.TryNumber(j.Expected, out _));
         var upper = result.Judgements.FirstOrDefault(j => j.Op is CompareOp.LessOrEqual or CompareOp.Less && j.Left == lower?.Left && ScenarioText.TryNumber(j.Expected, out _));
         if (lower == null || upper == null || !ScenarioText.TryNumber(lower.Actual, out var actual)) return;
@@ -210,17 +201,18 @@ public sealed class StepDetailViewModel
         ScenarioText.TryNumber(upper.Expected, out var max);
         if (max <= min) return;
         HasRange = true;
-        RangeText = $"허용 범위 {lower.Expected} – {upper.Expected}";
-        ActualText = $"받은 값 {lower.Actual}";
-        InRange = actual >= min && actual <= max;
-        RangeNote = InRange ? "범위 안" : (lower.Passed ? upper.Note : lower.Note).Replace("높음", "높습니다").Replace("낮음", "낮습니다");
-        double position = 0.25 + 0.5 * (double)((actual - min) / (max - min)); // 범위는 막대 가운데 절반
-        MarkerX = Math.Clamp(position, 0.02, 0.98) * BarWidth;
+        (Lower, Upper, Actual) = (lower.Expected, upper.Expected, lower.Actual);
+        InRange = lower.Passed && upper.Passed;
+        if (Note.Length == 0) Note = "범위 안";
+        double position = ScaleLower + (ScaleUpper - ScaleLower) * (double)((actual - min) / (max - min)); // 허용 범위는 눈금 가운데 절반
+        MarkerX = Math.Clamp(position, 0, ScaleWidth);
     }
 
     public string StepId { get; }
 
     public string Header { get; }
+
+    public string Title { get; }
 
     public StepOutcome? Outcome { get; }
 
@@ -236,21 +228,21 @@ public sealed class StepDetailViewModel
 
     public string Seconds { get; }
 
+    /// <summary>틀린 판정이 얼마나 벗어났는지. 범위 판정이 맞으면 "범위 안".</summary>
+    public string Note { get; } = "";
+
+    /// <summary>범위 판정이면 눈금(하한, 상한, 받은 값)을 그린다.</summary>
     public bool HasRange { get; }
 
-    public string RangeText { get; } = "";
+    public string Lower { get; } = "";
 
-    public string ActualText { get; } = "";
+    public string Upper { get; } = "";
 
-    public string RangeNote { get; } = "";
+    public string Actual { get; } = "";
 
     public bool InRange { get; }
 
     public double MarkerX { get; }
-
-    public double RangeLeft => BarWidth * 0.25;
-
-    public double RangeWidth => BarWidth * 0.5;
 }
 
 /// <summary>통신 로그 한 줄.</summary>
@@ -259,9 +251,10 @@ public sealed partial class LogRow : ObservableObject
     [ObservableProperty] string stepId = "";
     [ObservableProperty] string result = "";
 
-    public LogRow(CommEntry entry)
+    public LogRow(CommEntry entry, ScenarioRole role)
     {
         Entry = entry;
+        Direction = entry.Sent == (role == ScenarioRole.Host) ? "H → E" : "H ← E";
         Refresh();
     }
 
@@ -271,7 +264,8 @@ public sealed partial class LogRow : ObservableObject
 
     public bool Sent => Entry.Sent;
 
-    public string Direction => Entry.Sent ? "송신 →" : "← 수신";
+    /// <summary>SEMI 문서처럼 호스트(H)와 장비(E)로 쓴 방향.</summary>
+    public string Direction { get; }
 
     public string Message => Entry.Message;
 
@@ -290,7 +284,7 @@ public sealed partial class LogRow : ObservableObject
     }
 }
 
-/// <summary>판정 이력 한 줄.</summary>
+/// <summary>판정 표 한 줄.</summary>
 public sealed class JudgementRow
 {
     public JudgementRow(string stepId, Judgement j)

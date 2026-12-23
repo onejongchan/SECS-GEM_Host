@@ -74,9 +74,9 @@ public sealed partial class StepEditorViewModel : ObservableObject
 
     public bool HasElse => Step.Kind is StepKind.Send or StepKind.Wait or StepKind.If;
 
-    public string NextLabel => IsIf ? "참이면" : "성공하면";
+    public string NextLabel => IsIf ? "참" : HasElse ? "성공" : "다음";
 
-    public string ElseLabel => IsIf ? "거짓이면" : IsWait ? "실패·시간 초과면" : "실패하면";
+    public string ElseLabel => IsIf ? "거짓" : IsWait ? "실패, 시간 초과" : "실패";
 
     public string ConditionHelp => IsIf
         ? "변수 {KerfWidth}, 다른 단계 메시지의 항목 {03:3.1.2.3}을 비교합니다. 둘 다 숫자면 숫자로 비교합니다."
@@ -89,6 +89,10 @@ public sealed partial class StepEditorViewModel : ObservableObject
     public ObservableCollection<ConditionRow> Conditions { get; } = new();
 
     public ObservableCollection<AssignmentRow> Assignments { get; } = new();
+
+    public string HintTitle => IsWait ? "받은 메시지의 항목" : "쓸 수 있는 변수";
+
+    public string HintHeader => IsWait ? "경로" : "이름";
 
     /// <summary>수신 대기: 메시지의 항목 경로와 값. IF: 쓸 수 있는 변수와 이전 실행값.</summary>
     public ObservableCollection<PathHint> Hints { get; } = new();
@@ -217,7 +221,7 @@ public sealed partial class StepEditorViewModel : ObservableObject
                 var expected = ScenarioText.Substitute(row.Right, Lookup);
                 var (ok, note) = ScenarioText.Compare(actual, row.Op, expected);
                 passed.Add(ok);
-                row.Check = $"{(ok ? "참" : "거짓")} — {actual} {ScenarioText.Symbol(row.Op)} {expected}{(note.Length > 0 ? $" ({note})" : "")}";
+                row.Check = $"{(ok ? "참" : "거짓")}: {actual} {ScenarioText.Symbol(row.Op)} {expected}{(note.Length > 0 ? $" ({note})" : "")}";
             }
             catch (FormatException ex)
             {
@@ -226,7 +230,7 @@ public sealed partial class StepEditorViewModel : ObservableObject
             }
         }
         bool all = Any ? passed.Any(p => p) : passed.All(p => p);
-        CheckResult = Conditions.Count == 0 ? "조건이 없습니다." : $"{run.Id}의 값으로: {(all ? "참" : "거짓")} ({(Any ? "하나라도 맞으면 참" : "모두 맞아야 참")})";
+        CheckResult = Conditions.Count == 0 ? "조건이 없습니다." : $"{run.Id} 값으로 {(all ? "참" : "거짓")}";
     }
 
     [RelayCommand]
@@ -257,7 +261,7 @@ public sealed partial class StepEditorViewModel : ObservableObject
         else if (IsIf || Step.Kind == StepKind.SetVariable)
         {
             var run = _owner.LastRun();
-            HintSource = run == null ? "쓸 수 있는 변수 (실행하면 값이 보입니다)" : $"쓸 수 있는 변수와 {run.Id}의 값";
+            HintSource = run == null ? "아직 실행하지 않아 값이 없습니다." : $"{run.Id}에서 끝났을 때 값";
             foreach (var name in _owner.VariableNames())
                 Hints.Add(new PathHint($"{{{name}}}", run?.Variables.FirstOrDefault(v => v.Variable == name)?.Value ?? "", "변수", name));
         }

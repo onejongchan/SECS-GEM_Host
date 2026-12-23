@@ -13,7 +13,7 @@ public enum Page
     Settings,
 }
 
-/// <summary>왼쪽 메뉴의 지금 화면. 다른 화면으로 보내야 하는 뷰모델이 바꾼다 (예: 실행 이력 → 시나리오 실행 화면).</summary>
+/// <summary>위쪽 탭의 지금 화면. 다른 화면으로 보내야 하는 뷰모델이 바꾼다 (예: 실행 이력 → 시나리오 실행 화면).</summary>
 public sealed partial class Navigator : ObservableObject
 {
     [ObservableProperty] Page current;

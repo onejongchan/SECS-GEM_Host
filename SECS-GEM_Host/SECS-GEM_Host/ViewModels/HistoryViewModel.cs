@@ -43,9 +43,9 @@ public sealed partial class HistoryViewModel : ObservableObject
 
     public ObservableCollection<CompareRow> Rows { get; } = new();
 
-    public string BaselineHeader => Baseline == null ? "비교 기준" : $"기준 {Baseline.Id} ({Outcome(Baseline.Outcome)})";
+    public string BaselineHeader => Baseline == null ? "기준" : $"기준 {Baseline.Id}";
 
-    public string SelectedHeader => Selected == null ? "이번 실행" : $"이번 {Selected.Id} ({Outcome(Selected.Outcome)})";
+    public string SelectedHeader => Selected?.Id ?? "";
 
     partial void OnFilterChanged(string value) => Reload();
 
@@ -81,7 +81,7 @@ public sealed partial class HistoryViewModel : ObservableObject
         if (Selected != null) _scenarios.LoadInputs(Selected);
     }
 
-    /// <summary>[결과 내보내기]: 고른 실행을 CSV로 (엑셀에서 한글이 깨지지 않게 BOM을 붙인다).</summary>
+    /// <summary>[CSV로 내보내기]: 고른 실행을 CSV로 (엑셀에서 한글이 깨지지 않게 BOM을 붙인다).</summary>
     [RelayCommand]
     void Export()
     {
@@ -94,7 +94,7 @@ public sealed partial class HistoryViewModel : ObservableObject
         Line("역할", Options.RoleText(run.Role));
         Line("시작", run.Started.ToString("yyyy-MM-dd HH:mm:ss.fff"));
         Line("걸린 시간(초)", run.Seconds.ToString("0.000", CultureInfo.InvariantCulture));
-        Line("결과", Outcome(run.Outcome), run.Summary);
+        Line("결과", Options.OutcomeText(run.Outcome), run.Summary);
         Line("문제 단계", run.ProblemStep);
         csv.AppendLine();
         Line("단계", "종류", "결과", "설명", "시작", "초");
@@ -129,6 +129,7 @@ public sealed partial class HistoryViewModel : ObservableObject
         Runs.Clear();
         foreach (var run in _store.Runs.Where(r => Filter == All || r.Scenario == Filter)) Runs.Add(run);
         Selected = Runs.FirstOrDefault(r => r.Id == keep) ?? Runs.FirstOrDefault();
+        if (Selected == null) Compare(); // 기록이 없다는 안내
     }
 
     void Compare()
@@ -138,11 +139,11 @@ public sealed partial class HistoryViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedHeader));
         if (Selected is not { } b)
         {
-            Conclusion = "실행 기록이 없습니다. 시나리오를 실행하면 여기에 쌓입니다.";
+            Conclusion = "실행 기록이 없습니다. 시나리오를 실행하면 여기에 남습니다.";
             return;
         }
         var a = Baseline;
-        Rows.Add(new CompareRow("결과", "판정", a == null ? "" : Outcome(a.Outcome), Outcome(b.Outcome), a != null && a.Outcome != b.Outcome ? "다름" : ""));
+        Rows.Add(new CompareRow("결과", "판정", a == null ? "" : Options.OutcomeText(a.Outcome), Options.OutcomeText(b.Outcome), a != null && a.Outcome != b.Outcome ? "다름" : ""));
         Rows.Add(new CompareRow("결과", "걸린 시간", a == null ? "" : Options.Duration(a.Seconds), Options.Duration(b.Seconds), ""));
 
         var order = (b.Snapshot?.Steps.Select(s => s.Id) ?? Enumerable.Empty<string>())
@@ -163,21 +164,16 @@ public sealed partial class HistoryViewModel : ObservableObject
             Rows.Add(new CompareRow("변수", name, va, vb, diff));
             if (diff.Length > 0) changed.Add($"{name} {va} → {vb}" + (diff != "다름" ? $" ({diff})" : ""));
         }
-        var inputs = b.Inputs.Where(i => a != null && a.Inputs.FirstOrDefault(x => x.Variable == i.Variable)?.Value != i.Value)
-            .Select(i => $"{i.Variable} {a!.Inputs.FirstOrDefault(x => x.Variable == i.Variable)?.Value ?? "(없음)"} → {i.Value}").ToList();
-        foreach (var i in b.Inputs) Rows.Add(new CompareRow("입력값", i.Variable, a?.Inputs.FirstOrDefault(x => x.Variable == i.Variable)?.Value ?? "", i.Value,
-            inputs.Any(x => x.StartsWith(i.Variable + " ")) ? "다름" : ""));
-
-        string Brief(RunRecord r) => r.Outcome == RunOutcome.Passed ? r.Summary : $"{Outcome(r.Outcome)} — {r.Summary}"; // PASS 요약은 "PASS — n단계 실행"
-        var text = new StringBuilder($"{b.Id}: {Brief(b)}");
-        if (a != null)
+        foreach (var i in b.Inputs)
         {
-            text.Append(a.Outcome == b.Outcome ? $"\n기준 {a.Id}도 {Outcome(a.Outcome)}입니다." : $"\n기준 {a.Id}: {Brief(a)}");
-            if (changed.Count > 0) text.Append($"\n값이 다른 변수: {string.Join(", ", changed)}");
-            if (inputs.Count > 0) text.Append($"\n입력값 차이: {string.Join(", ", inputs)}");
-            if (a.ScenarioVersion != b.ScenarioVersion) text.Append($"\n시나리오 버전이 다릅니다 (v{a.ScenarioVersion} → v{b.ScenarioVersion}).");
+            string before = a?.Inputs.FirstOrDefault(x => x.Variable == i.Variable)?.Value ?? "";
+            Rows.Add(new CompareRow("입력값", i.Variable, before, i.Value, a != null && before != i.Value ? "다름" : ""));
         }
-        Conclusion = text.ToString();
+        if (a != null && a.ScenarioVersion != b.ScenarioVersion)
+            Rows.Insert(1, new CompareRow("결과", "시나리오 버전", $"v{a.ScenarioVersion}", $"v{b.ScenarioVersion}", "다름"));
+
+        static string Brief(RunRecord r) => $"{r.Id}: {Options.OutcomeText(r.Outcome)}, {Options.Summary(r)}";
+        Conclusion = Brief(b) + (a == null ? "" : "\n기준 " + Brief(a)) + (changed.Count == 0 ? "" : $"\n값이 다른 변수: {string.Join(", ", changed)}");
     }
 
     static string StepText(StepResult? r) => r == null ? "실행 안 됨" : (r.Kind, r.Outcome) switch
@@ -188,17 +184,9 @@ public sealed partial class HistoryViewModel : ObservableObject
         (_, StepOutcome.Branched) => "실패 경로",
         (_, StepOutcome.Failed) => "실패",
         _ => "실행 중",
-    } + (r.Judgements.Count > 0 ? " · " + string.Join(", ", r.Judgements.Select(j => $"{j.Left}={j.Actual}").Distinct()) : "");
+    } + (r.Judgements.Count > 0 ? $" ({string.Join(", ", r.Judgements.Select(j => $"{j.Left} = {j.Actual}").Distinct())})" : "");
 
     static string Signed(decimal value) => (value > 0 ? "+" : "") + value.ToString("0.##########", CultureInfo.InvariantCulture);
-
-    static string Outcome(RunOutcome outcome) => outcome switch
-    {
-        RunOutcome.Passed => "PASS",
-        RunOutcome.Failed => "FAIL",
-        RunOutcome.Stopped => "중지",
-        _ => "실행 중",
-    };
 
     static string Quote(string cell) => cell.IndexOfAny(new[] { ',', '"', '\n', '\r' }) < 0 ? cell : $"\"{cell.Replace("\"", "\"\"")}\"";
 }

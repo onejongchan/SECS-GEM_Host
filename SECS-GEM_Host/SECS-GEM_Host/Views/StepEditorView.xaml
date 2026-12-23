@@ -2,167 +2,172 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- DataContext: StepEditorViewModel -->
-    <StackPanel>
-        <DockPanel>
-            <Button DockPanel.Dock="Right" Content="단계 삭제" Style="{StaticResource Danger}" Command="{Binding DeleteCommand}"/>
-            <TextBlock Text="{Binding Header}" Style="{StaticResource Title}" VerticalAlignment="Center" Margin="0" AutomationProperties.AutomationId="StepHeader"/>
-        </DockPanel>
-
-        <TextBlock Text="제목 (흐름도에 크게 보임)" Style="{StaticResource Label}"/>
-        <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="단계 제목"/>
-
-        <!-- 메시지 송신 -->
-        <StackPanel Visibility="{Binding IsSend, Converter={StaticResource Visible}}">
-            <TextBlock Text="보낼 메시지 설정" Style="{StaticResource Label}"/>
+    <DockPanel>
+        <Border Style="{StaticResource Caption}">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="열기" Command="{Binding OpenMessageCommand}" ToolTip="메시지 화면에서 이 설정을 고칩니다"/>
-                <ComboBox ItemsSource="{Binding MessageNames}" SelectedItem="{Binding Message}" AutomationProperties.Name="보낼 메시지 설정"/>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="단계 삭제" Command="{Binding DeleteCommand}"/>
+                <TextBlock Style="{StaticResource CaptionText}" Text="{Binding Header}" AutomationProperties.AutomationId="StepHeader"/>
             </DockPanel>
-            <TextBlock Style="{StaticResource Help}" Text="짝수 Function(S2F42, S6F12 등)은 받은 W 메시지에 대한 회신으로 보냅니다."/>
-            <TextBlock Text="보낼 메시지 미리보기 (변수는 처음 값)" Style="{StaticResource Label}"/>
-            <TextBox Style="{StaticResource Code}" Text="{Binding Preview, Mode=OneWay}" MaxHeight="220" AutomationProperties.Name="송신 미리보기"/>
-        </StackPanel>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="10,8">
+                <DockPanel Style="{StaticResource Field}">
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="제목"/>
+                    <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" ToolTip="흐름도에 보이는 이름. 비우면 단계 내용이 보입니다." AutomationProperties.Name="단계 제목"/>
+                </DockPanel>
 
-        <!-- 수신 대기 -->
-        <StackPanel Visibility="{Binding IsWait, Converter={StaticResource Visible}}">
-            <TextBlock Text="기다릴 메시지" Style="{StaticResource Label}"/>
-            <ComboBox IsEditable="True" ItemsSource="{Binding ExpectSuggestions}" Text="{Binding Expect, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="기다릴 메시지"/>
-            <TextBlock Text="시간 제한 (초)" Style="{StaticResource Label}"/>
-            <TextBox Text="{Binding Timeout, UpdateSourceTrigger=PropertyChanged}" Width="90" HorizontalAlignment="Left" AutomationProperties.Name="시간 제한"/>
-            <TextBlock Style="{StaticResource Help}" Text="0이면 회신은 T3까지, 상대가 먼저 보내는 메시지는 끝없이 기다립니다. 넘기면 실패 경로로 갑니다."/>
-        </StackPanel>
+                <!-- 메시지 송신 -->
+                <StackPanel Visibility="{Binding IsSend, Converter={StaticResource Visible}}">
+                    <DockPanel Style="{StaticResource Field}">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="메시지 설정"/>
+                        <Button DockPanel.Dock="Right" Content="열기" Command="{Binding OpenMessageCommand}" ToolTip="메시지 화면에서 이 설정을 고칩니다"/>
+                        <ComboBox ItemsSource="{Binding MessageNames}" SelectedItem="{Binding Message}" AutomationProperties.Name="보낼 메시지 설정"
+                                  ToolTip="짝수 Function(S2F42, S6F12 등)은 받은 W 메시지에 대한 회신으로 보냅니다"/>
+                    </DockPanel>
+                    <Border Style="{StaticResource Section}"><TextBlock Style="{StaticResource CaptionText}" Text="보낼 메시지" ToolTip="변수는 처음 값으로 채웠습니다"/></Border>
+                    <TextBox Style="{StaticResource Code}" Text="{Binding Preview, Mode=OneWay}" MaxHeight="300" AutomationProperties.Name="송신 미리보기"/>
+                </StackPanel>
 
-        <!-- 지연 -->
-        <StackPanel Visibility="{Binding IsDelay, Converter={StaticResource Visible}}">
-            <TextBlock Text="쉬는 시간 (초)" Style="{StaticResource Label}"/>
-            <TextBox Text="{Binding Seconds, UpdateSourceTrigger=PropertyChanged}" Width="90" HorizontalAlignment="Left" AutomationProperties.Name="지연 시간"/>
-        </StackPanel>
+                <!-- 수신 대기 -->
+                <StackPanel x:Name="waitFields" Visibility="{Binding IsWait, Converter={StaticResource Visible}}">
+                    <DockPanel Style="{StaticResource Field}">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="메시지"/>
+                        <ComboBox IsEditable="True" ItemsSource="{Binding ExpectSuggestions}" Text="{Binding Expect, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left"
+                                  AutomationProperties.Name="기다릴 메시지"/>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource Field}" ToolTip="0이면 회신은 T3까지, 상대가 먼저 보내는 메시지는 끝없이 기다립니다">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="시간 제한"/>
+                        <TextBox Text="{Binding Timeout, UpdateSourceTrigger=PropertyChanged}" Width="60" AutomationProperties.Name="시간 제한"/>
+                        <TextBlock Text="초" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    </DockPanel>
+                </StackPanel>
 
-        <!-- 종료 -->
-        <StackPanel Visibility="{Binding IsEnd, Converter={StaticResource Visible}}">
-            <TextBlock Text="결과" Style="{StaticResource Label}"/>
-            <ComboBox ItemsSource="{Binding Results}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding Result}" AutomationProperties.Name="종료 결과"/>
-        </StackPanel>
+                <!-- 지연 -->
+                <DockPanel Style="{StaticResource Field}" Visibility="{Binding IsDelay, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="시간"/>
+                    <TextBox Text="{Binding Seconds, UpdateSourceTrigger=PropertyChanged}" Width="60" AutomationProperties.Name="지연 시간"/>
+                    <TextBlock Text="초" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                </DockPanel>
 
-        <!-- 조건 (수신 대기 · IF) -->
-        <StackPanel Visibility="{Binding HasConditions, Converter={StaticResource Visible}}" Margin="0,6,0,0">
-            <DockPanel Margin="0,8,0,0">
-                <Button DockPanel.Dock="Right" Content="+ 조건" Style="{StaticResource Small}" Command="{Binding AddConditionCommand}"/>
-                <TextBlock Text="조건" Style="{StaticResource Title}" Margin="0"/>
-            </DockPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
-                <RadioButton Content="모두 맞으면 (AND)" IsChecked="{Binding Any, Converter={StaticResource Not}}" GroupName="AndOr" Margin="0,0,12,0"/>
-                <RadioButton Content="하나라도 맞으면 (OR)" IsChecked="{Binding Any}" GroupName="AndOr"/>
+                <!-- 종료 -->
+                <DockPanel Style="{StaticResource Field}" Visibility="{Binding IsEnd, Converter={StaticResource Visible}}">
+                    <TextBlock Style="{StaticResource FieldLabel}" Text="결과"/>
+                    <ComboBox ItemsSource="{Binding Results}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding Result}" Width="100" HorizontalAlignment="Left"
+                              AutomationProperties.Name="종료 결과"/>
+                </DockPanel>
+
+                <!-- 다음 단계 -->
+                <StackPanel Visibility="{Binding HasNext, Converter={StaticResource Visible}}">
+                    <Border Style="{StaticResource Section}"><TextBlock Style="{StaticResource CaptionText}" Text="다음 단계"/></Border>
+                    <DockPanel Style="{StaticResource Field}">
+                        <TextBlock Style="{StaticResource FieldLabel}" Width="92" Text="{Binding NextLabel}"/>
+                        <ComboBox ItemsSource="{Binding Targets}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding NextTarget}" AutomationProperties.Name="다음 단계"
+                                  ToolTip="여기서 끝이면 PASS"/>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource Field}" Visibility="{Binding HasElse, Converter={StaticResource Visible}}">
+                        <TextBlock Style="{StaticResource FieldLabel}" Width="92" Text="{Binding ElseLabel}"/>
+                        <ComboBox ItemsSource="{Binding Targets}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding ElseTarget}" AutomationProperties.Name="실패 단계"
+                                  ToolTip="여기서 끝이면 FAIL"/>
+                    </DockPanel>
+                </StackPanel>
+
+                <!-- 조건 (수신 대기, IF) -->
+                <StackPanel x:Name="conditionFields" Visibility="{Binding HasConditions, Converter={StaticResource Visible}}">
+                    <Border Style="{StaticResource Section}" ToolTip="{Binding ConditionHelp}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="추가" AutomationProperties.Name="조건 추가" Command="{Binding AddConditionCommand}"/>
+                            <TextBlock Style="{StaticResource CaptionText}" Text="조건"/>
+                        </DockPanel>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
+                        <RadioButton Content="모두 맞으면 참" IsChecked="{Binding Any, Converter={StaticResource Not}}" GroupName="AndOr" Margin="0,0,14,0"/>
+                        <RadioButton Content="하나라도 맞으면 참" IsChecked="{Binding Any}" GroupName="AndOr"/>
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Conditions}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,2">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="56"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding Left, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="비교할 값"/>
+                                        <ComboBox Grid.Column="1" Margin="4,0" ItemsSource="{Binding DataContext.Ops, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                  DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding Op}" AutomationProperties.Name="비교"/>
+                                        <TextBox Grid.Column="2" Text="{Binding Right, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="기준값"/>
+                                        <Button Grid.Column="3" Style="{StaticResource Tool}" Content="삭제" Margin="2,0,0,0"
+                                                Command="{Binding DataContext.RemoveConditionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding Check}" Style="{StaticResource Note}" Margin="3,1,0,2" Visibility="{Binding Check, Converter={StaticResource Visible}}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding IsIf, Converter={StaticResource Visible}}">
+                        <Button Content="이전 실행값으로 확인" Margin="0,0,8,0" Command="{Binding CheckWithLastRunCommand}"/>
+                        <TextBlock Text="{Binding CheckResult}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding CheckResult}" AutomationProperties.AutomationId="CheckResult"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- 변수에 저장 (수신 대기, 변수 설정) -->
+                <StackPanel Visibility="{Binding HasAssignments, Converter={StaticResource Visible}}">
+                    <Border Style="{StaticResource Section}" ToolTip="{Binding AssignmentHelp}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="추가" AutomationProperties.Name="변수 추가" Command="{Binding AddAssignmentCommand}"/>
+                            <TextBlock Style="{StaticResource CaptionText}" Text="변수에 저장"/>
+                        </DockPanel>
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Assignments}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Style="{StaticResource Field}">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="삭제" Margin="2,0,0,0"
+                                            Command="{Binding DataContext.RemoveAssignmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                    <TextBox Width="110" Text="{Binding Variable, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="변수 이름"/>
+                                    <TextBlock Text="=" Margin="6,0" VerticalAlignment="Center"/>
+                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="넣을 값"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- 받은 메시지의 항목, 또는 쓸 수 있는 변수: 눌러서 조건이나 변수로 넣는다 -->
+                <StackPanel Visibility="{Binding Hints.Count, Converter={StaticResource Visible}}">
+                    <Border Style="{StaticResource Section}"><TextBlock Style="{StaticResource CaptionText}" Text="{Binding HintTitle}"/></Border>
+                    <TextBlock Text="{Binding HintSource}" Style="{StaticResource Note}" Margin="0,0,0,4"/>
+                    <DataGrid Style="{StaticResource InlineGrid}" ItemsSource="{Binding Hints}" RowHeight="24" AutomationProperties.Name="{Binding HintTitle}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Binding="{Binding Placeholder}" Width="100" ElementStyle="{StaticResource LongText}">
+                                <DataGridTextColumn.Header>
+                                    <TextBlock Text="{Binding DataContext.HintHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                </DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="형식" Binding="{Binding Format}" Width="44" Visibility="{Binding Visibility, Source={x:Reference waitFields}}"/>
+                            <DataGridTextColumn Header="값" Binding="{Binding Value}" Width="*" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTemplateColumn Header="넣기" Width="Auto" Visibility="{Binding Visibility, Source={x:Reference conditionFields}}">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button MinHeight="20" Padding="6,0" Margin="0,0,3,0" Content="조건" ToolTip="이 값을 조건으로 넣습니다"
+                                                    Visibility="{Binding DataContext.HasConditions, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}"
+                                                    Command="{Binding DataContext.UseAsConditionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                            <Button MinHeight="20" Padding="6,0" Margin="0" Content="변수" ToolTip="이 항목을 변수에 저장합니다"
+                                                    Visibility="{Binding DataContext.IsWait, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}"
+                                                    Command="{Binding DataContext.UseAsVariableCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+
+                <CheckBox Content="이 단계 앞에서 멈춤" IsChecked="{Binding Breakpoint}" Margin="0,14,0,0" AutomationProperties.Name="중단점"/>
             </StackPanel>
-            <ItemsControl ItemsSource="{Binding Conditions}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Margin="0,3">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="64"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox Text="{Binding Left, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Mono}" AutomationProperties.Name="비교할 값"/>
-                                <ComboBox Grid.Column="1" Margin="4,0" ItemsSource="{Binding DataContext.Ops, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                          DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding Op}" AutomationProperties.Name="비교"/>
-                                <TextBox Grid.Column="2" Text="{Binding Right, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Mono}" AutomationProperties.Name="기준값"/>
-                                <Button Grid.Column="3" Content="✕" Style="{StaticResource Small}" ToolTip="조건 지우기"
-                                        Command="{Binding DataContext.RemoveConditionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                            </Grid>
-                            <TextBlock Text="{Binding Check}" Style="{StaticResource Help}" Visibility="{Binding Check, Converter={StaticResource Visible}}"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Style="{StaticResource Help}" Text="{Binding ConditionHelp}"/>
-            <StackPanel Visibility="{Binding IsIf, Converter={StaticResource Visible}}" Margin="0,6,0,0">
-                <Button Content="이전 실행값으로 확인" HorizontalAlignment="Left" Command="{Binding CheckWithLastRunCommand}"/>
-                <TextBlock Text="{Binding CheckResult}" TextWrapping="Wrap" Margin="0,4,0,0" FontWeight="SemiBold" AutomationProperties.AutomationId="CheckResult"/>
-            </StackPanel>
-        </StackPanel>
-
-        <!-- 변수에 저장 (수신 대기 · 변수 설정) -->
-        <StackPanel Visibility="{Binding HasAssignments, Converter={StaticResource Visible}}">
-            <DockPanel Margin="0,14,0,0">
-                <Button DockPanel.Dock="Right" Content="+ 변수" Style="{StaticResource Small}" Command="{Binding AddAssignmentCommand}"/>
-                <TextBlock Text="변수에 저장" Style="{StaticResource Title}" Margin="0"/>
-            </DockPanel>
-            <ItemsControl ItemsSource="{Binding Assignments}" Margin="0,4,0,0">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Margin="0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="110"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Text="{Binding Variable, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Mono}" AutomationProperties.Name="변수 이름"/>
-                            <TextBlock Grid.Column="1" Text="=" Margin="6,0" VerticalAlignment="Center"/>
-                            <TextBox Grid.Column="2" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Mono}" AutomationProperties.Name="넣을 값"/>
-                            <Button Grid.Column="3" Content="✕" Style="{StaticResource Small}" ToolTip="지우기"
-                                    Command="{Binding DataContext.RemoveAssignmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Style="{StaticResource Help}" Text="{Binding AssignmentHelp}"/>
-        </StackPanel>
-
-        <!-- 힌트: 받은 메시지의 항목 경로 / 쓸 수 있는 변수 -->
-        <StackPanel Visibility="{Binding Hints.Count, Converter={StaticResource Visible}}" Margin="0,14,0,0">
-            <TextBlock Text="항목과 값" Style="{StaticResource Title}" Margin="0"/>
-            <TextBlock Text="{Binding HintSource}" Style="{StaticResource Help}" Margin="0,0,0,4"/>
-            <ItemsControl ItemsSource="{Binding Hints}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Margin="0,1">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="96"/>
-                                <ColumnDefinition Width="44"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding Placeholder}" FontFamily="{StaticResource Mono}" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="{Binding Format}" Foreground="{StaticResource MutedBrush}" FontSize="11" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="2" Text="{Binding Value}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" VerticalAlignment="Center" FontFamily="{StaticResource Mono}"/>
-                            <Button Grid.Column="3" Content="조건" Style="{StaticResource Small}" ToolTip="이 값을 조건으로"
-                                    Command="{Binding DataContext.UseAsConditionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                            <Button Grid.Column="4" Content="변수" Style="{StaticResource Small}" ToolTip="이 항목을 변수에 저장"
-                                    Visibility="{Binding DataContext.IsWait, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}"
-                                    Command="{Binding DataContext.UseAsVariableCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                        </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
-
-        <!-- 다음 경로 -->
-        <TextBlock Text="경로" Style="{StaticResource Title}" Margin="0,14,0,0" Visibility="{Binding HasNext, Converter={StaticResource Visible}}"/>
-        <Grid Visibility="{Binding HasNext, Converter={StaticResource Visible}}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="110"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition/>
-                <RowDefinition/>
-            </Grid.RowDefinitions>
-            <TextBlock Text="{Binding NextLabel}" VerticalAlignment="Center" Foreground="{StaticResource PassBrush}" FontWeight="SemiBold"/>
-            <ComboBox Grid.Column="1" ItemsSource="{Binding Targets}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding NextTarget}"
-                      Margin="0,2" AutomationProperties.Name="다음 단계"/>
-            <TextBlock Grid.Row="1" Text="{Binding ElseLabel}" VerticalAlignment="Center" Foreground="{StaticResource WarnBrush}" FontWeight="SemiBold"
-                       Visibility="{Binding HasElse, Converter={StaticResource Visible}}"/>
-            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Targets}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding ElseTarget}"
-                      Margin="0,2" Visibility="{Binding HasElse, Converter={StaticResource Visible}}" AutomationProperties.Name="실패 단계"/>
-        </Grid>
-        <TextBlock Style="{StaticResource Help}" Visibility="{Binding HasNext, Converter={StaticResource Visible}}"
-                   Text="(없음)이면 여기서 끝납니다: 성공·참이면 PASS, 실패·거짓이면 FAIL."/>
-
-        <CheckBox Content="중단점 — 이 단계 앞에서 멈춤" IsChecked="{Binding Breakpoint}" Margin="0,14,0,0" AutomationProperties.Name="중단점"/>
-    </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </UserControl>
