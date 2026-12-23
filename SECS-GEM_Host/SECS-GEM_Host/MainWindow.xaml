@@ -1,121 +1,102 @@
 ﻿<Window x:Class="SECS_GEM_Host.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SECS/GEM Host" Height="720" Width="1200">
-    <DockPanel Margin="8">
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-            <TextBlock Text="IP" VerticalAlignment="Center"/>
-            <TextBox Width="120" Margin="4,0,12,0" AutomationProperties.Name="IP"
-                     Text="{Binding Ip, UpdateSourceTrigger=PropertyChanged}"/>
-            <TextBlock Text="Port" VerticalAlignment="Center"/>
-            <TextBox Width="60" Margin="4,0,12,0" AutomationProperties.Name="Port"
-                     Text="{Binding Port, UpdateSourceTrigger=PropertyChanged}"/>
-            <TextBlock Text="Device ID" VerticalAlignment="Center"/>
-            <TextBox Width="50" Margin="4,0,12,0" AutomationProperties.Name="Device ID"
-                     Text="{Binding DeviceId, UpdateSourceTrigger=PropertyChanged}"/>
-            <Button Content="Connect" Width="90" Command="{Binding ConnectCommand}"/>
-            <Button Content="Disconnect" Width="90" Margin="4,0" Command="{Binding DisconnectCommand}"/>
-            <TextBlock Text="{Binding State}" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0"/>
-        </StackPanel>
-
-        <TabControl>
-            <TabItem Header="SECS Message">
-                <Grid Margin="0,8,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="300"/>
-                        <ColumnDefinition Width="400"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Templates: 호스트가 보내는 표준 메시지(MessageCatalog). 고르면 S·F·W·Body가 채워진다. -->
-                    <DockPanel Grid.Column="0" Margin="0,0,8,0">
-                        <TextBlock DockPanel.Dock="Top" Text="Templates (Host → Equipment)" FontWeight="Bold" Margin="0,0,0,4"/>
-                        <TextBox DockPanel.Dock="Top" Margin="0,0,0,4" AutomationProperties.Name="Template search"
-                                 ToolTip="SxFy, 이름, 설명으로 찾기 (예: S2F33, Report, 알람)"
-                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding SelectedTemplate.Description}" TextWrapping="Wrap" Foreground="DimGray"
-                                   Margin="0,6,0,0" AutomationProperties.AutomationId="TemplateDescription"/>
-                        <ListBox AutomationProperties.Name="Templates" ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate}"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <ListBox.GroupStyle>
-                                <GroupStyle>
-                                    <GroupStyle.HeaderTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,6,0,2" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-                                        </DataTemplate>
-                                    </GroupStyle.HeaderTemplate>
-                                </GroupStyle>
-                            </ListBox.GroupStyle>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel ToolTip="{Binding Name}">
-                                        <TextBlock Text="{Binding Id}" FontFamily="Consolas" Width="72"/>
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </DockPanel>
-
-                    <DockPanel Grid.Column="1" Margin="0,0,8,0">
-                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
-                            <TextBlock Text="S" VerticalAlignment="Center"/>
-                            <TextBox Width="40" Margin="4,0,8,0" AutomationProperties.Name="Stream"
-                                     Text="{Binding S, UpdateSourceTrigger=PropertyChanged}"/>
-                            <TextBlock Text="F" VerticalAlignment="Center"/>
-                            <TextBox Width="40" Margin="4,0,8,0" AutomationProperties.Name="Function"
-                                     Text="{Binding F, UpdateSourceTrigger=PropertyChanged}"/>
-                            <CheckBox Content="W (reply expected)" IsChecked="{Binding W}" VerticalAlignment="Center"/>
-                            <Button Content="Send" Width="80" Margin="12,0,0,0" Command="{Binding SendCommand}"/>
+        xmlns:vm="clr-namespace:SECS_GEM_Host.ViewModels"
+        xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+        Title="SECS/GEM Host — 시나리오 시뮬레이터" Height="900" Width="1500" MinWidth="1100" MinHeight="680"
+        WindowStartupLocation="CenterScreen" FontFamily="Malgun Gothic" FontSize="13"
+        Background="{StaticResource PageBrush}" Foreground="{StaticResource InkBrush}">
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:ScenariosViewModel}"><v:ScenariosView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MessagesViewModel}"><v:MessagesView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:HistoryViewModel}"><v:HistoryView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ManualSendViewModel}"><v:ManualSendView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:VidQueryViewModel}"><v:VidQueryView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
+    </Window.Resources>
+    <DockPanel>
+        <!-- 위쪽 띠: 프로젝트 · 역할 · 연결 -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource TopBrush}" Padding="16,8">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <TextBlock Text="역할" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox Width="340" AutomationProperties.Name="역할" ItemsSource="{Binding Settings.Roles}" DisplayMemberPath="Text" SelectedValuePath="Value"
+                              SelectedValue="{Binding Settings.Role}" IsEnabled="{Binding IsStarted, Converter={StaticResource Not}}"
+                              ToolTip="연결을 끊은 상태에서 바꿉니다. Equipment는 모의 장비로 동작합니다."/>
+                    <Border CornerRadius="12" Padding="10,3" Margin="12,0" VerticalAlignment="Center">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="#334155"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding State}" Value="Selected"><Setter Property="Background" Value="#166534"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding State}" Value="Connected"><Setter Property="Background" Value="#92400E"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="#94A3B8"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding State}" Value="Selected"><Setter Property="Fill" Value="#4ADE80"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding State}" Value="Connected"><Setter Property="Fill" Value="#FBBF24"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding StateText}" Foreground="White" AutomationProperties.AutomationId="ConnectionState"/>
                         </StackPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="Body (SML, empty = no body)" Margin="0,0,0,4"/>
-                        <TextBox AcceptsReturn="True" AcceptsTab="True" FontFamily="Consolas" AutomationProperties.Name="Body (SML)"
-                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                                 Text="{Binding Sml, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
+                    </Border>
+                    <Button Content="연결" Width="70" Style="{StaticResource Primary}" Command="{Binding ConnectCommand}"/>
+                    <Button Content="끊기" Width="70" Command="{Binding DisconnectCommand}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="SECS/GEM Host" Foreground="White" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock Text="시나리오 시뮬레이터" Foreground="#94A3B8" VerticalAlignment="Center" Margin="10,2,0,0"/>
+                    <Border CornerRadius="4" Background="#2B3A50" Padding="8,2" Margin="16,0,0,0" VerticalAlignment="Center" ToolTip="{Binding ProjectFolder}">
+                        <TextBlock Foreground="#E2E8F0"><Run Text="프로젝트" Foreground="#94A3B8"/> <Run Text="{Binding ProjectName, Mode=OneWay}"/></TextBlock>
+                    </Border>
+                    <TextBlock Text="{Binding Endpoint}" Foreground="#94A3B8" VerticalAlignment="Center" Margin="14,2,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
 
-                    <DockPanel Grid.Column="2">
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                            <Button DockPanel.Dock="Right" Content="Clear" Width="60" Command="{Binding ClearLogCommand}"/>
-                            <TextBlock Text="Log" FontWeight="Bold" VerticalAlignment="Center"/>
-                        </DockPanel>
-                        <ListBox x:Name="LogList" AutomationProperties.Name="Log" ItemsSource="{Binding Log}" FontFamily="Consolas"
-                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"/>
-                    </DockPanel>
-                </Grid>
-            </TabItem>
+        <!-- 왼쪽 메뉴 -->
+        <Border DockPanel.Dock="Left" Width="168" Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+            <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" BorderThickness="0" Padding="0,8" AutomationProperties.Name="메뉴">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="row" Padding="14,9" Margin="6,1" CornerRadius="5" Background="Transparent">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="icon" Text="{Binding Icon}" FontFamily="{StaticResource Icons}" FontSize="15" Width="22" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                            <TextBlock x:Name="text" Text="{Binding Title}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="row" Property="Background" Value="{StaticResource CanvasBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="row" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                            <Setter TargetName="icon" Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                            <Setter TargetName="text" Property="FontWeight" Value="SemiBold"/>
+                                            <Setter TargetName="text" Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+        </Border>
 
-            <TabItem Header="SVID / ECVID" DataContext="{Binding VidQuery}">
-                <Grid Margin="8" TextElement.FontSize="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="250"/>
-                        <ColumnDefinition Width="250"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- ECVID / SVID pick the message (S2F13 / S1F3). SVID is the unbound partner: IsEcvid=false means S1F3. -->
-                    <UniformGrid Rows="2" Columns="2" VerticalAlignment="Top" Margin="0,30,16,0">
-                        <RadioButton Style="{StaticResource {x:Type ToggleButton}}" GroupName="VidKind" Content="ECVID"
-                                     IsChecked="{Binding IsEcvid}" Width="120" Height="40" Margin="0,0,12,12"/>
-                        <RadioButton Style="{StaticResource {x:Type ToggleButton}}" GroupName="VidKind" Content="SVID"
-                                     IsChecked="True" Width="120" Height="40" Margin="0,0,12,12"/>
-                        <Button Content="Clear" Command="{Binding ClearCommand}" Width="120" Height="40" Margin="0,0,12,12"/>
-                        <Button Content="Send" Command="{Binding SendCommand}" Width="120" Height="40" Margin="0,0,12,12"/>
-                    </UniformGrid>
-
-                    <DockPanel Grid.Column="1" Margin="0,0,12,0">
-                        <TextBlock DockPanel.Dock="Top" Text="Request" HorizontalAlignment="Center" Margin="0,0,0,4"/>
-                        <TextBox AutomationProperties.Name="Request" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
-                                 Text="{Binding Request, UpdateSourceTrigger=PropertyChanged}"/>
-                    </DockPanel>
-
-                    <DockPanel Grid.Column="2">
-                        <TextBlock DockPanel.Dock="Top" Text="Response" HorizontalAlignment="Center" Margin="0,0,0,4"/>
-                        <TextBox AutomationProperties.Name="Response" IsReadOnly="True" VerticalScrollBarVisibility="Auto"
-                                 Text="{Binding Response, Mode=OneWay}"/>
-                    </DockPanel>
-                </Grid>
-            </TabItem>
-        </TabControl>
+        <ContentControl Content="{Binding SelectedPage.Content}" Focusable="False"/>
     </DockPanel>
 </Window>
