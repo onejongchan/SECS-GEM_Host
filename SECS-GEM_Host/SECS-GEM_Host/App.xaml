@@ -24,11 +24,14 @@
 
         <v:VisibleConverter x:Key="Visible"/>
         <v:NotConverter x:Key="Not"/>
+        <v:OutcomeTextConverter x:Key="OutcomeText"/>
+        <v:OutcomeBrushConverter x:Key="OutcomeBrush" Passed="{StaticResource PassBrush}" Failed="{StaticResource FailBrush}"/>
+        <v:SymbolConverter x:Key="Symbol"/>
 
         <!-- 단계 종류: 흐름도와 같은 기호와 이름 (단계 추가 단추, 메뉴) -->
         <DataTemplate DataType="{x:Type vm:PaletteItem}">
             <StackPanel Orientation="Horizontal">
-                <Path Data="{Binding Shape}" Fill="White" Stroke="Black" Width="24" Height="13" Margin="0,1,5,0"/>
+                <Path Data="{Binding Value, Converter={StaticResource Symbol}}" Fill="White" Stroke="Black" Width="24" Height="13" Margin="0,1,5,0"/>
                 <TextBlock Text="{Binding Text}"/>
             </StackPanel>
         </DataTemplate>
@@ -267,7 +270,6 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
             <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
-            <EventSetter Event="PreviewMouseWheel" Handler="ScrollParent"/>
         </Style>
         <!-- 표의 긴 글: 칸을 넘으면 줄이고, 가리키면 다 보인다 -->
         <Style x:Key="LongText" TargetType="TextBlock">

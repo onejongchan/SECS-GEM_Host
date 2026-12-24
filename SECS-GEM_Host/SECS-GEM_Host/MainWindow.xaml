@@ -3,9 +3,13 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:SECS_GEM_Host.ViewModels"
         xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+        xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
         Title="SECS/GEM Host" Height="900" Width="1500" MinWidth="1100" MinHeight="680"
         WindowStartupLocation="CenterScreen" FontFamily="Malgun Gothic" FontSize="12"
         Background="{StaticResource ChromeBrush}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <i:Interaction.Behaviors>
+        <v:UndoKeysBehavior Undo="{Binding UndoCommand}" Redo="{Binding RedoCommand}"/>
+    </i:Interaction.Behaviors>
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:ScenariosViewModel}"><v:ScenariosView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:MessagesViewModel}"><v:MessagesView/></DataTemplate>

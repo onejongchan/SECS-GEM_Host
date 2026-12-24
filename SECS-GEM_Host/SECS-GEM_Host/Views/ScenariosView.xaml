@@ -2,9 +2,11 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:SECS_GEM_Host.ViewModels"
-             xmlns:v="clr-namespace:SECS_GEM_Host.Views">
+             xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors">
     <UserControl.Resources>
         <DataTemplate DataType="{x:Type vm:StepEditorViewModel}"><v:StepEditorView/></DataTemplate>
+        <v:OutcomeBrushConverter x:Key="OutcomeFill" Passed="{StaticResource PassBrush}" Failed="{StaticResource FailBrush}" Stopped="{StaticResource MutedBrush}" Running="{StaticResource AccentBrush}"/>
 
         <!-- 실행 화면 오른쪽: 고른 단계의 결과와 판정 근거 -->
         <DataTemplate DataType="{x:Type vm:StepDetailViewModel}">
@@ -19,25 +21,31 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="10,8">
                         <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="{Binding Title, Converter={StaticResource Visible}}"/>
-                        <TextBlock x:Name="outcome" Text="{Binding OutcomeText}" FontWeight="Bold" AutomationProperties.AutomationId="StepOutcome"/>
+                        <TextBlock Text="{Binding OutcomeText}" Foreground="{Binding Outcome, Converter={StaticResource OutcomeBrush}}" FontWeight="Bold" AutomationProperties.AutomationId="StepOutcome"/>
                         <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" AutomationProperties.AutomationId="StepDetail" Visibility="{Binding Detail, Converter={StaticResource Visible}}"/>
                         <TextBlock Text="{Binding Seconds}" Style="{StaticResource Note}"/>
 
-                        <!-- 눈금: 전체 300, 하한 75, 상한 225 (MarkerX와 같은 자) -->
+                        <!-- 눈금: 전체 300, 하한 75, 상한 225 -->
                         <Canvas Width="300" Height="56" Margin="0,14,0,2" HorizontalAlignment="Left" UseLayoutRounding="False" Visibility="{Binding HasRange, Converter={StaticResource Visible}}">
+                            <Canvas.Resources>
+                                <v:ScaleConverter x:Key="Scale" Lower="75" Upper="225" Length="300"/>
+                            </Canvas.Resources>
                             <TextBlock Canvas.Left="35" Width="80" TextAlignment="Center" Text="{Binding Lower}"/>
                             <TextBlock Canvas.Left="185" Width="80" TextAlignment="Center" Text="{Binding Upper}"/>
                             <Rectangle Canvas.Left="75" Canvas.Top="22" Width="150" Height="5" Fill="#9CCB99"/>
                             <Path Stroke="Black" Data="M 0,24.5 H 300 M 75.5,17 V 32 M 225.5,17 V 32"/>
-                            <Path x:Name="marker" Canvas.Left="{Binding MarkerX}" Canvas.Top="27" Data="M 0,0 L 5,9 L -5,9 Z" Fill="{StaticResource FailBrush}"/>
-                            <TextBlock x:Name="actual" Canvas.Left="{Binding MarkerX}" Canvas.Top="38" Margin="-40,0,0,0" Width="80" TextAlignment="Center" FontWeight="Bold"
-                                       Text="{Binding Actual}" Foreground="{StaticResource FailBrush}"/>
+                            <Path Canvas.Left="{Binding Position, Converter={StaticResource Scale}}" Canvas.Top="27" Data="M 0,0 L 5,9 L -5,9 Z" Fill="{Binding InRange, Converter={StaticResource OutcomeBrush}}"/>
+                            <TextBlock Canvas.Left="{Binding Position, Converter={StaticResource Scale}}" Canvas.Top="38" Margin="-40,0,0,0" Width="80" TextAlignment="Center" FontWeight="Bold"
+                                       Text="{Binding Actual}" Foreground="{Binding InRange, Converter={StaticResource OutcomeBrush}}"/>
                         </Canvas>
-                        <TextBlock x:Name="note" Text="{Binding Note}" TextWrapping="Wrap" Foreground="{StaticResource FailBrush}" AutomationProperties.AutomationId="RangeNote"
+                        <TextBlock Text="{Binding Note}" TextWrapping="Wrap" Foreground="{Binding Outcome, Converter={StaticResource OutcomeBrush}}" AutomationProperties.AutomationId="RangeNote"
                                    Visibility="{Binding Note, Converter={StaticResource Visible}}" Margin="0,4,0,0"/>
 
                         <DataGrid Style="{StaticResource InlineGrid}" ItemsSource="{Binding Judgements}" Margin="0,12,0,0" AutomationProperties.Name="판정 근거"
                                   Visibility="{Binding Judgements.Count, Converter={StaticResource Visible}}">
+                            <i:Interaction.Behaviors>
+                                <v:WheelToParentBehavior/>
+                            </i:Interaction.Behaviors>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="조건" Binding="{Binding Condition}" Width="*" ElementStyle="{StaticResource LongText}"/>
                                 <DataGridTextColumn Header="실제값" Binding="{Binding Actual}" Width="58" ElementStyle="{StaticResource LongText}"/>
@@ -69,22 +77,6 @@
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Outcome}" Value="Passed">
-                    <Setter TargetName="outcome" Property="Foreground" Value="{StaticResource PassBrush}"/>
-                    <Setter TargetName="note" Property="Foreground" Value="{StaticResource PassBrush}"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Outcome}" Value="Branched">
-                    <Setter TargetName="outcome" Property="Foreground" Value="{StaticResource FailBrush}"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Outcome}" Value="Failed">
-                    <Setter TargetName="outcome" Property="Foreground" Value="{StaticResource FailBrush}"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding InRange}" Value="True">
-                    <Setter TargetName="marker" Property="Fill" Value="{StaticResource PassBrush}"/>
-                    <Setter TargetName="actual" Property="Foreground" Value="{StaticResource PassBrush}"/>
-                </DataTrigger>
-            </DataTemplate.Triggers>
         </DataTemplate>
     </UserControl.Resources>
 
@@ -305,7 +297,10 @@
                                               Content="{Binding StepEditor.AddToElseLabel, FallbackValue=실패 쪽에 추가}" IsChecked="{Binding StepEditor.AddToElse, FallbackValue=False}"
                                               IsEnabled="{Binding StepEditor.HasElse, FallbackValue=False}" ToolTipService.ShowOnDisabled="True"
                                               ToolTip="고른 단계가 거짓이거나 실패일 때 가는 쪽(오른쪽)에 넣습니다. 비어 있던 쪽에 송신, 대기, 지연, 변수 설정을 넣으면 FAIL 종료도 함께 넣습니다. IF 조건, 메시지 송신, 수신 대기를 골랐을 때 쓸 수 있습니다."/>
-                                    <ItemsControl ItemsSource="{Binding Palette}" Focusable="False" PreviewMouseLeftButtonDown="PressKind" PreviewMouseMove="DragKind">
+                                    <ItemsControl ItemsSource="{Binding Palette}" Focusable="False">
+                                        <i:Interaction.Behaviors>
+                                            <v:FlowDragBehavior Page="{Binding}"/>
+                                        </i:Interaction.Behaviors>
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
@@ -323,18 +318,8 @@
                             <Border DockPanel.Dock="Top" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1"
                                     Visibility="{Binding IsEditing, Converter={StaticResource Visible}, ConverterParameter=!}">
                                 <DockPanel DataContext="{Binding Run}" Visibility="{Binding Converter={StaticResource Visible}}">
-                                    <Border DockPanel.Dock="Left" Width="92" Height="44">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Outcome}" Value="Passed"><Setter Property="Background" Value="{StaticResource PassBrush}"/></DataTrigger>
-                                                    <DataTrigger Binding="{Binding Outcome}" Value="Failed"><Setter Property="Background" Value="{StaticResource FailBrush}"/></DataTrigger>
-                                                    <DataTrigger Binding="{Binding Outcome}" Value="Stopped"><Setter Property="Background" Value="{StaticResource MutedBrush}"/></DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock Text="{Binding OutcomeText}" Foreground="White" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    <Border DockPanel.Dock="Left" Width="92" Height="44" Background="{Binding Outcome, Converter={StaticResource OutcomeFill}}">
+                                        <TextBlock Text="{Binding Outcome, Converter={StaticResource OutcomeText}}" Foreground="White" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                    AutomationProperties.AutomationId="RunOutcome"/>
                                     </Border>
                                     <StackPanel Margin="10,0" VerticalAlignment="Center">

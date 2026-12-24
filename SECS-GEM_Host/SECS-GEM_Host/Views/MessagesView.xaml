@@ -1,6 +1,11 @@
 <UserControl x:Class="SECS_GEM_Host.Views.MessagesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors">
+    <UserControl.Resources>
+        <v:IndentConverter x:Key="Indent"/>
+    </UserControl.Resources>
     <!-- DataContext: MessagesViewModel -->
     <DockPanel>
         <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
@@ -122,12 +127,9 @@
                             </StackPanel>
                         </Border>
                         <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" RowHeight="25" CanUserSortColumns="False" AutomationProperties.Name="항목 목록">
-                            <DataGrid.RowStyle>
-                                <Style TargetType="DataGridRow">
-                                    <EventSetter Event="PreviewGotKeyboardFocus" Handler="SelectRow"/>
-                                    <EventSetter Event="KeyDown" Handler="NextRow"/>
-                                </Style>
-                            </DataGrid.RowStyle>
+                            <i:Interaction.Behaviors>
+                                <v:EditRowsBehavior/>
+                            </i:Interaction.Behaviors>
                             <DataGrid.CellStyle>
                                 <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
                                     <Setter Property="Padding" Value="1"/>
@@ -143,7 +145,7 @@
                                 <DataGridTemplateColumn Header="이름" Width="*" MinWidth="116">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <TextBox Style="{StaticResource CellText}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="{Binding Indent}" AutomationProperties.Name="항목 이름"/>
+                                            <TextBox Style="{StaticResource CellText}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="{Binding Depth, Converter={StaticResource Indent}}" AutomationProperties.Name="항목 이름"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>

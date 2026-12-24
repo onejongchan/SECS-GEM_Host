@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Data;
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SecsGem;
@@ -12,8 +11,8 @@ using SECS_GEM_Host.Services;
 
 namespace SECS_GEM_Host.ViewModels;
 
-/// <summary>[단계 추가]의 한 칸: 종류, 이름, 흐름도와 같은 기호.</summary>
-public sealed record PaletteItem(StepKind Value, string Text, Geometry Shape);
+/// <summary>[단계 추가]의 한 칸: 종류와 이름.</summary>
+public sealed record PaletteItem(StepKind Value, string Text);
 
 /// <summary>
 /// "시나리오": 목록, 흐름 편집(흐름도 + 단계 설정), 실행 화면(진행, 문제 단계, 판정 근거, 통신 로그).
@@ -95,9 +94,8 @@ public sealed partial class ScenariosViewModel : ObservableObject
 
     public string VersionText => Working == null ? "" : Selected == null ? "저장 전" : $"v{Working.Version}";
 
-    /// <summary>흐름도에 더할 단계 종류와 그 기호.</summary>
-    public IReadOnlyList<PaletteItem> Palette { get; } =
-        Enum.GetValues<StepKind>().Select(k => new PaletteItem(k, Options.KindText(k), FlowViewModel.Symbol(k, 22, 12))).ToArray();
+    /// <summary>흐름도에 더할 단계 종류.</summary>
+    public IReadOnlyList<PaletteItem> Palette { get; } = Enum.GetValues<StepKind>().Select(k => new PaletteItem(k, Options.KindText(k))).ToArray();
 
     public IReadOnlyList<string> ExpectSuggestions
     {

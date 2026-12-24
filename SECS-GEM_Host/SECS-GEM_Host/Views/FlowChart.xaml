@@ -1,8 +1,11 @@
 <UserControl x:Class="SECS_GEM_Host.Views.FlowChart"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             ContextMenuOpening="OpenMenu">
+             xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors">
     <UserControl.Resources>
+        <v:PointsConverter x:Key="Points"/>
+        <v:ArrowConverter x:Key="Arrow"/>
         <!-- 넣을 단계의 종류를 고르는 메뉴. Tag에 둔 명령으로 넣는다 -->
         <Style x:Key="Kinds" TargetType="MenuItem">
             <Setter Property="ItemsSource" Value="{Binding Palette}"/>
@@ -54,26 +57,32 @@
         <KeyBinding Gesture="Alt+Up" Command="{Binding MoveUpCommand}"/>
         <KeyBinding Gesture="Alt+Down" Command="{Binding MoveDownCommand}"/>
     </UserControl.InputBindings>
-    <!-- 선이나 빈 곳을 눌렀을 때의 메뉴 -->
-    <UserControl.ContextMenu>
-        <ContextMenu Closed="CloseMenu">
-            <MenuItem Header="여기에 추가" Style="{StaticResource Kinds}" Tag="{Binding AddOnLineCommand}" Visibility="{Binding Line, Converter={StaticResource Visible}}"/>
-            <MenuItem Header="여기에 붙여넣기" Command="{Binding PasteOnLineCommand}" Visibility="{Binding Line, Converter={StaticResource Visible}}"/>
-            <MenuItem Header="연결 끊기" Command="{Binding UnlinkCommand}" Visibility="{Binding Line, Converter={StaticResource Visible}}"/>
-            <MenuItem Header="끝에 추가" Style="{StaticResource Kinds}" Tag="{Binding AddStepCommand}" Visibility="{Binding Line, Converter={StaticResource Visible}, ConverterParameter=!}"/>
-            <MenuItem Header="끝에 붙여넣기" InputGestureText="Ctrl+V" Command="{Binding PasteStepCommand}" Visibility="{Binding Line, Converter={StaticResource Visible}, ConverterParameter=!}"/>
-            <Separator/>
-            <MenuItem Header="편집 취소" InputGestureText="Ctrl+Z" Command="{Binding UndoCommand}"/>
-            <MenuItem Header="편집 복구" InputGestureText="Ctrl+Y" Command="{Binding RedoCommand}"/>
-        </ContextMenu>
-    </UserControl.ContextMenu>
 
     <!-- DataContext: ScenariosViewModel. 선(Edges)을 아래에, 단계(Nodes)를 위에 같은 크기의 캔버스로 겹친다. -->
-    <ScrollViewer x:Name="scroller" DataContext="{Binding Flow}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="White" Focusable="False"
-                  MouseLeftButtonDown="ClickBlank" AllowDrop="True" DragEnter="DragOverChart" DragOver="DragOverChart" DragLeave="LeaveChart" Drop="DropOnChart">
+    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="White" Focusable="False">
+        <i:Interaction.Behaviors>
+            <v:FlowClickBehavior Page="{Binding}"/>
+            <v:FlowDropBehavior Page="{Binding}"/>
+        </i:Interaction.Behaviors>
+        <!-- 선이나 빈 곳을 눌렀을 때의 메뉴 -->
+        <ScrollViewer.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="여기에 추가" Style="{StaticResource Kinds}" Tag="{Binding AddOnLineCommand}" Visibility="{Binding Line, Converter={StaticResource Visible}}"/>
+                <MenuItem Header="여기에 붙여넣기" Command="{Binding PasteOnLineCommand}" Visibility="{Binding Line, Converter={StaticResource Visible}}"/>
+                <MenuItem Header="연결 끊기" Command="{Binding UnlinkCommand}" Visibility="{Binding Line, Converter={StaticResource Visible}}"/>
+                <MenuItem Header="끝에 추가" Style="{StaticResource Kinds}" Tag="{Binding AddStepCommand}" Visibility="{Binding Line, Converter={StaticResource Visible}, ConverterParameter=!}"/>
+                <MenuItem Header="끝에 붙여넣기" InputGestureText="Ctrl+V" Command="{Binding PasteStepCommand}" Visibility="{Binding Line, Converter={StaticResource Visible}, ConverterParameter=!}"/>
+                <Separator/>
+                <MenuItem Header="편집 취소" InputGestureText="Ctrl+Z" Command="{Binding UndoCommand}"/>
+                <MenuItem Header="편집 복구" InputGestureText="Ctrl+Y" Command="{Binding RedoCommand}"/>
+            </ContextMenu>
+        </ScrollViewer.ContextMenu>
         <!-- 좌표를 x.5로 맞춰 두었으니 반올림하지 않는다 -->
-        <Grid x:Name="canvas" Width="{Binding Width}" Height="{Binding Height}" HorizontalAlignment="Left" VerticalAlignment="Top" UseLayoutRounding="False"
-              Background="Transparent" PreviewMouseLeftButtonDown="Press" MouseMove="Move">
+        <Grid DataContext="{Binding Flow}" Width="{Binding Width}" Height="{Binding Height}" HorizontalAlignment="Left" VerticalAlignment="Top" UseLayoutRounding="False"
+              Background="Transparent">
+            <i:Interaction.Behaviors>
+                <v:FlowDragBehavior Page="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+            </i:Interaction.Behaviors>
             <Grid.LayoutTransform>
                 <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}"/>
             </Grid.LayoutTransform>
@@ -98,8 +107,8 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Canvas>
-                            <Path x:Name="line" Data="{Binding Data}" Stroke="Black"/>
-                            <Path x:Name="arrow" Data="{Binding ArrowData}" Fill="Black"/>
+                            <Polyline x:Name="line" Points="{Binding Place.Points, Converter={StaticResource Points}}" Stroke="Black"/>
+                            <Polygon x:Name="arrow" Points="{Binding Place.Points, Converter={StaticResource Arrow}}" Fill="Black"/>
                             <TextBlock x:Name="label" Canvas.Left="{Binding LabelX}" Canvas.Top="{Binding LabelY}" Text="{Binding Label}" FontSize="11"/>
                         </Canvas>
                         <DataTemplate.Triggers>
@@ -123,8 +132,11 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <ListBox x:Name="steps" ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}" Background="Transparent" BorderThickness="0" SelectionChanged="ShowSelected"
+            <ListBox ItemsSource="{Binding Nodes}" SelectedItem="{Binding SelectedNode}" Background="Transparent" BorderThickness="0"
                      AutomationProperties.Name="흐름도" KeyboardNavigation.DirectionalNavigation="Cycle">
+                <i:Interaction.Behaviors>
+                    <v:SelectedStepBehavior Flow="{Binding}"/>
+                </i:Interaction.Behaviors>
                 <ListBox.Template>
                     <ControlTemplate TargetType="ListBox">
                         <ItemsPresenter/>
@@ -164,7 +176,7 @@
                     <DataTemplate>
                         <Grid Width="{Binding Width}" Height="{Binding Height}" ToolTip="{Binding Hint}">
                             <Canvas>
-                                <Path x:Name="shape" Data="{Binding Shape}" Fill="White" Stroke="Black"/>
+                                <Path x:Name="shape" Data="{Binding Converter={StaticResource Symbol}}" Fill="White" Stroke="Black"/>
                             </Canvas>
                             <StackPanel VerticalAlignment="Center" Margin="20,0">
                                 <TextBlock x:Name="title" Text="{Binding Title}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -257,7 +269,7 @@
 
             <!-- 끄는 것이 놓일 자리, 새로 이을 선, 메뉴를 연 선 -->
             <Canvas IsHitTestVisible="False">
-                <Path Data="{Binding Mark}" Stroke="{StaticResource AccentBrush}" StrokeThickness="3"/>
+                <Polyline Points="{Binding Mark, Converter={StaticResource Points}}" Stroke="{StaticResource AccentBrush}" StrokeThickness="3"/>
             </Canvas>
         </Grid>
     </ScrollViewer>

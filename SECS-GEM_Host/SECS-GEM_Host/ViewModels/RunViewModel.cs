@@ -57,12 +57,8 @@ public sealed partial class RunViewModel : ObservableObject
 
     public ObservableCollection<VariableRow> Variables { get; } = new();
 
-    public string OutcomeText => Options.OutcomeText(Outcome);
-
     /// <summary>어느 실행인지: 번호, 시작 시각, 시나리오 버전.</summary>
     public string Title => Record == null ? $"v{Scenario.Version}" : $"{Record.Id}  {Record.Started:yyyy-MM-dd HH:mm:ss}  v{Record.ScenarioVersion}";
-
-    partial void OnOutcomeChanged(RunOutcome value) => OnPropertyChanged(nameof(OutcomeText));
 
     // 로그 줄을 고르면 그 단계를 흐름도에서 고른다
     partial void OnSelectedLogChanged(LogRow? value)
@@ -168,8 +164,6 @@ public sealed partial class RunViewModel : ObservableObject
 /// <summary>고른 단계 하나의 결과와 판정 근거.</summary>
 public sealed class StepDetailViewModel
 {
-    const double ScaleWidth = 300, ScaleLower = ScaleWidth * 0.25, ScaleUpper = ScaleWidth * 0.75;
-
     public StepDetailViewModel(ScenarioStep step, StepResult? result)
     {
         StepId = step.Id;
@@ -205,8 +199,7 @@ public sealed class StepDetailViewModel
         (Lower, Upper, Actual) = (lower.Expected, upper.Expected, lower.Actual);
         InRange = lower.Passed && upper.Passed;
         if (InRange && Note.Length == 0) Note = "범위 안";
-        double position = ScaleLower + (ScaleUpper - ScaleLower) * (double)((actual - min) / (max - min)); // 허용 범위는 눈금 가운데 절반
-        MarkerX = Math.Clamp(position, 0, ScaleWidth);
+        Position = (double)((actual - min) / (max - min));
     }
 
     public string StepId { get; }
@@ -243,7 +236,8 @@ public sealed class StepDetailViewModel
 
     public bool InRange { get; }
 
-    public double MarkerX { get; }
+    /// <summary>받은 값의 자리: 하한이 0, 상한이 1.</summary>
+    public double Position { get; }
 }
 
 /// <summary>통신 로그 한 줄.</summary>

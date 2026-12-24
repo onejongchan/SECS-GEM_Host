@@ -1,7 +1,6 @@
 ﻿using System.IO;
 using System.Reflection;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Threading;
 using log4net;
 using log4net.Config;
@@ -70,14 +69,6 @@ namespace SECS_GEM_Host
             return i >= 0 && i + 1 < args.Length
                 ? args[i + 1]
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SECS-GEM_Host");
-        }
-
-        // DataGrid는 스크롤할 것이 없어도 마우스 휠을 먹는다: 표를 담은 창으로 넘긴다 (App.xaml의 InlineGrid)
-        void ScrollParent(object sender, MouseWheelEventArgs e)
-        {
-            if (sender is not FrameworkElement { Parent: UIElement panel }) return;
-            e.Handled = true;
-            panel.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent });
         }
 
         // 화면 코드의 예상 못 한 오류로 창이 닫혀 편집 중인 내용을 잃지 않게: 로그에 남기고 알린다

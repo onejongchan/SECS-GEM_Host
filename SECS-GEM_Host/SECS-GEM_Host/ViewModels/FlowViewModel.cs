@@ -1,7 +1,5 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using System.Windows;
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using SecsGem.Simulation.Scenarios;
 
@@ -40,14 +38,14 @@ public enum EdgeState
 public sealed record FlowPlace(ScenarioStep? From, bool IsElse, params Point[] Points);
 
 /// <summary>
-/// 흐름도: 단계를 순서도 기호로 그리고 자동으로 배치한다. 첫 단계부터 성공·참(Next)은 아래로, 실패·거짓(Else)은 오른쪽으로.
+/// 흐름도: 단계와 선을 자동으로 배치한다 (기호와 화살표는 화면의 컨버터가 그린다). 첫 단계부터 성공·참(Next)은 아래로, 실패·거짓(Else)은 오른쪽으로.
 /// 종료는 나머지를 다 놓은 뒤 이어진 단계 옆에, 첫 단계에서 이어지지 않는 단계는 맨 오른쪽 열에 둔다. 선은 꺾은선이고 화살표로 방향을 보인다.
 /// </summary>
 public sealed partial class FlowViewModel : ObservableObject
 {
     const double CellWidth = 216, CellHeight = 72, ColumnGap = 96, RowGap = 50, LaneGap = 10;
     const double Margin = 24.5; // 좌표가 x.5여야 1px 선이 번지지 않는다
-    const double Notch = 0.32; // 송신 기호의 끝과 수신 기호의 파인 깊이 (높이에 대한 비율)
+    internal const double Notch = 0.32; // 송신 기호의 끝과 수신 기호의 파인 깊이 (높이에 대한 비율)
 
     // 돌아가는 선이 쓰는 통로: 세로는 가는 단계마다 하나, 가로는 지나간 구간
     // shortcut: 세로 다섯, 가로 두 줄까지라 그보다 많으면 포개진다, 그런 흐름이 흔해지면 ColumnGap과 RowGap을 늘려 줄을 더 둔다
@@ -60,8 +58,8 @@ public sealed partial class FlowViewModel : ObservableObject
     [ObservableProperty] double zoom = 1;
     [ObservableProperty] FlowNodeViewModel? selectedNode;
 
-    /// <summary>파랗게 덧그리는 선: 끄는 것이 놓일 자리, 새로 이을 선, 메뉴를 연 선.</summary>
-    [ObservableProperty] Geometry? mark;
+    /// <summary>파랗게 덧그리는 선(꺾인 점들): 끄는 것이 놓일 자리, 새로 이을 선, 메뉴를 연 선.</summary>
+    [ObservableProperty] Point[]? mark;
 
     /// <summary>확대 콤보의 배율.</summary>
     public IReadOnlyList<double> Zooms { get; } = new[] { 0.5, 0.75, 1, 1.25, 1.5 };
@@ -92,19 +90,20 @@ public sealed partial class FlowViewModel : ObservableObject
     /// <summary>이 점에 그려진 선.</summary>
     public FlowPlace? LineAt(Point at) => Nearest(Edges.Select(e => e.Place), at, 8);
 
-    public void MarkPlace(FlowPlace? place) => Mark = place == null ? null : Line(place.Points);
+    public void MarkPlace(FlowPlace? place) => Mark = place?.Points;
 
-    /// <summary>끌고 있는 선: 나온 곳에서 이을 단계까지. 단계 위가 아니면 마우스까지.</summary>
-    public void MarkLink(FlowPlace line, FlowNodeViewModel? target, Point at) => Mark = target == null
-        ? new LineGeometry(line.Points[0], at)
-        : new GeometryGroup
+    /// <summary>끌고 있는 선: 나온 곳에서 이을 단계까지 가서 그 단계를 두른다. 단계 위가 아니면 마우스까지.</summary>
+    public void MarkLink(FlowPlace line, FlowNodeViewModel? target, Point at)
+    {
+        if (target == null)
         {
-            Children =
-            {
-                new LineGeometry(line.Points[0], new Point(target.X + target.Width / 2, target.Y - 5)),
-                new RectangleGeometry(new Rect(target.X - 5, target.Y - 5, target.Width + 10, target.Height + 10)),
-            },
-        };
+            Mark = new[] { line.Points[0], at };
+            return;
+        }
+        var box = new Rect(target.X - 5, target.Y - 5, target.Width + 10, target.Height + 10);
+        var top = new Point(target.X + target.Width / 2, box.Top);
+        Mark = new[] { line.Points[0], top, box.TopRight, box.BottomRight, box.BottomLeft, box.TopLeft, top };
+    }
 
     /// <summary>시나리오를 다시 그린다. 같은 단계의 노드는 그대로 써서 선택과 편집이 끊기지 않는다.</summary>
     public void Load(Scenario scenario, Func<string, MessagePreset?> findMessage, bool runView)
@@ -180,7 +179,7 @@ public sealed partial class FlowViewModel : ObservableObject
             if (n.HasElse && scenario.Find(n.Step.Else) == null) _places.Add(new FlowPlace(n.Step, true, n.Else.Points[0], n.Else.Points[0] + new Vector(44, 0)));
         }
         // 돌아가는 선과 기호 아래의 글(FlowChart.xaml의 note, 실행 화면에서는 나중에 쓴다)은 맨 끝 단계보다 바깥으로 나간다
-        var parts = nodes.Select(n => n.Note.Length > 0 || runView && n.Kind != StepKind.End ? new Rect(n.X, n.Y, 326, n.Height + 35) : new Rect(n.X, n.Y, n.Width, n.Height)).Concat(Edges.Select(e => e.Data.Bounds)).ToList();
+        var parts = nodes.Select(n => n.Note.Length > 0 || runView && n.Kind != StepKind.End ? new Rect(n.X, n.Y, 326, n.Height + 35) : new Rect(n.X, n.Y, n.Width, n.Height)).Concat(Edges.SelectMany(e => e.Place.Points).Select(p => new Rect(p, p))).ToList();
         Width = parts.Select(p => p.Right).DefaultIfEmpty().Max() + 16; // 이 여백이면 세 열, 여섯 줄이 기본 창에 스크롤 없이 들어간다
         Height = parts.Select(p => p.Bottom).DefaultIfEmpty().Max() + 16;
     }
@@ -229,25 +228,6 @@ public sealed partial class FlowViewModel : ObservableObject
         if (Node(stepId) is not { } node) return;
         node.IsProblem = true;
         if (OutEdge(node.Id, isElse: true) is { State: EdgeState.Taken } edge) edge.State = EdgeState.Problem;
-    }
-
-    /// <summary>
-    /// 순서도 기호: 송신은 오른쪽이 뾰족한 오각형, 수신은 왼쪽이 파인 모양(통신 규격 순서도의 신호 송신·수신), IF는 마름모,
-    /// 지연은 D 모양, 변수 설정은 사각형, 종료는 양끝이 둥근 모양.
-    /// </summary>
-    public static Geometry Symbol(StepKind kind, double w, double h)
-    {
-        double r = h / 2, notch = h * Notch;
-        FormattableString path = kind switch
-        {
-            StepKind.Send => $"M 0,0 L {w - notch},0 L {w},{r} L {w - notch},{h} L 0,{h} Z",
-            StepKind.Wait => $"M 0,0 L {w},0 L {w},{h} L 0,{h} L {notch},{r} Z",
-            StepKind.If => $"M {w / 2},0 L {w},{r} L {w / 2},{h} L 0,{r} Z",
-            StepKind.Delay => $"M 0,0 L {w - r},0 A {r},{r} 0 0 1 {w - r},{h} L 0,{h} Z",
-            StepKind.SetVariable => $"M 0,0 L {w},0 L {w},{h} L 0,{h} Z",
-            _ => $"M {r},0 L {w - r},0 A {r},{r} 0 0 1 {w - r},{h} L {r},{h} A {r},{r} 0 0 1 {r},0 Z",
-        };
-        return Frozen(path);
     }
 
     FlowEdgeViewModel? OutEdge(string stepId, bool isElse) => Edges.FirstOrDefault(e => e.From == stepId && e.IsElse == isElse);
@@ -327,7 +307,7 @@ public sealed partial class FlowViewModel : ObservableObject
         }
         string text = step.Kind == StepKind.If ? (isElse ? "거짓" : "참") : isElse ? "실패" : "";
         Point label = isElse ? new(from.Right + 8, midA - 18) : new(centerA - 20, from.Bottom + 5);
-        return new FlowEdgeViewModel(new FlowPlace(step, isElse, points), Line(points), Arrow(points[^2], points[^1]), text, label.X, label.Y)
+        return new FlowEdgeViewModel(new FlowPlace(step, isElse, points), text, label.X, label.Y)
         {
             State = runView ? EdgeState.Dimmed : EdgeState.Normal,
         };
@@ -341,34 +321,6 @@ public sealed partial class FlowViewModel : ObservableObject
     // 선은 가로세로로만 꺾인다
     static double Distance(Point a, Point b, Point at) =>
         new Vector(Math.Max(0, Math.Max(Math.Min(a.X, b.X) - at.X, at.X - Math.Max(a.X, b.X))), Math.Max(0, Math.Max(Math.Min(a.Y, b.Y) - at.Y, at.Y - Math.Max(a.Y, b.Y)))).Length;
-
-    static Geometry Line(Point[] points)
-    {
-        var geometry = new StreamGeometry();
-        using (var g = geometry.Open())
-        {
-            g.BeginFigure(points[0], isFilled: false, isClosed: false);
-            g.PolyLineTo(points[1..], isStroked: true, isSmoothJoin: false);
-        }
-        geometry.Freeze();
-        return geometry;
-    }
-
-    static Geometry Arrow(Point from, Point tip)
-    {
-        var d = tip - from;
-        d.Normalize();
-        var n = new Vector(-d.Y, d.X);
-        Point a = tip - d * 9 + n * 4, b = tip - d * 9 - n * 4;
-        return Frozen($"M {tip.X},{tip.Y} L {a.X},{a.Y} L {b.X},{b.Y} Z");
-    }
-
-    static Geometry Frozen(FormattableString path)
-    {
-        var geometry = Geometry.Parse(path.ToString(CultureInfo.InvariantCulture));
-        geometry.Freeze();
-        return geometry;
-    }
 }
 
 /// <summary>흐름도의 단계 하나.</summary>
@@ -425,8 +377,6 @@ public sealed partial class FlowNodeViewModel : ObservableObject
 
     public double Height { get; private set; }
 
-    public Geometry? Shape { get; private set; }
-
     /// <summary>반복해서 실행했을 때만: "3회".</summary>
     public string Repeats => Count > 1 ? $"{Count}회" : "";
 
@@ -443,9 +393,7 @@ public sealed partial class FlowNodeViewModel : ObservableObject
 
     internal void Update(Func<string, MessagePreset?> findMessage, Rect box, bool runView)
     {
-        X = box.X;
-        Y = box.Y;
-        if (Shape == null) (Width, Height, Shape) = (box.Width, box.Height, FlowViewModel.Symbol(Kind, box.Width, box.Height)); // 종류는 바뀌지 않는다
+        (X, Y, Width, Height) = (box.X, box.Y, box.Width, box.Height); // 크기는 종류로 정해지고, 종류는 바뀌지 않는다
         Next = new FlowPlace(Step, false, new Point(box.X + box.Width / 2, box.Bottom));
         Else = new FlowPlace(Step, true, new Point(box.Right, box.Y + box.Height / 2));
         OnPropertyChanged(nameof(Id)); // 단계를 넣고 옮기면 번호가 바뀐다
@@ -489,11 +437,9 @@ public sealed partial class FlowEdgeViewModel : ObservableObject
 {
     [ObservableProperty] EdgeState state;
 
-    public FlowEdgeViewModel(FlowPlace place, Geometry data, Geometry arrow, string label, double labelX, double labelY)
+    public FlowEdgeViewModel(FlowPlace place, string label, double labelX, double labelY)
     {
         Place = place;
-        Data = data;
-        ArrowData = arrow;
         Label = label;
         LabelX = labelX;
         LabelY = labelY;
@@ -504,10 +450,6 @@ public sealed partial class FlowEdgeViewModel : ObservableObject
     public string From => Place.From!.Id;
 
     public bool IsElse => Place.IsElse;
-
-    public Geometry Data { get; }
-
-    public Geometry ArrowData { get; }
 
     public string Label { get; }
 

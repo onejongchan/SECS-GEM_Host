@@ -5,20 +5,7 @@
     <UserControl.Resources>
         <!-- 실행 결과 글자 (RunRecord.Outcome) -->
         <DataTemplate x:Key="Outcome">
-            <TextBlock x:Name="text" Text="실행 중" FontWeight="Bold" Margin="2,0"/>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Outcome}" Value="Passed">
-                    <Setter TargetName="text" Property="Foreground" Value="{StaticResource PassBrush}"/>
-                    <Setter TargetName="text" Property="Text" Value="PASS"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Outcome}" Value="Failed">
-                    <Setter TargetName="text" Property="Foreground" Value="{StaticResource FailBrush}"/>
-                    <Setter TargetName="text" Property="Text" Value="FAIL"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Outcome}" Value="Stopped">
-                    <Setter TargetName="text" Property="Text" Value="중지"/>
-                </DataTrigger>
-            </DataTemplate.Triggers>
+            <TextBlock Text="{Binding Outcome, Converter={StaticResource OutcomeText}}" Foreground="{Binding Outcome, Converter={StaticResource OutcomeBrush}}" FontWeight="Bold" Margin="2,0"/>
         </DataTemplate>
     </UserControl.Resources>
     <DockPanel>

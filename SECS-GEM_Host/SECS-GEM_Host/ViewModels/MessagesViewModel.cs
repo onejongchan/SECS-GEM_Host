@@ -458,7 +458,7 @@ public sealed partial class ItemRowViewModel : ObservableObject
         Item = item;
         Parent = parent;
         Path = path;
-        Indent = new Thickness(depth * 18, 0, 0, 0);
+        Depth = depth;
         _owner = owner;
         name = item.Name;
         format = item.Format;
@@ -473,7 +473,7 @@ public sealed partial class ItemRowViewModel : ObservableObject
     /// <summary>시나리오에서 {경로}로 읽는 위치 (본문 전체는 0).</summary>
     public string Path { get; }
 
-    public Thickness Indent { get; }
+    public int Depth { get; }
 
     public bool IsList => Format == SecsFormat.L;
 
