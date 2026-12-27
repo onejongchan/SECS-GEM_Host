@@ -12,6 +12,8 @@
     </i:Interaction.Behaviors>
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:ScenariosViewModel}"><v:ScenariosView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:JobsViewModel}"><v:JobsView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:LinesViewModel}"><v:LinesView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:MessagesViewModel}"><v:MessagesView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:HistoryViewModel}"><v:HistoryView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:ManualSendViewModel}"><v:ManualSendView/></DataTemplate>
@@ -26,8 +28,11 @@
         <Border DockPanel.Dock="Top" Background="{StaticResource StripBrush}">
             <DockPanel Height="33">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
-                    <TextBlock Text="역할" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <ComboBox Width="160" AutomationProperties.Name="역할" ItemsSource="{Binding Settings.Roles}" DisplayMemberPath="Text" SelectedValuePath="Value"
+                    <TextBlock Text="역할" VerticalAlignment="Center" Margin="0,0,6,0" Visibility="{Binding IsLine, Converter={StaticResource Visible}, ConverterParameter=!}"/>
+                    <TextBlock Text="{Binding LineName}" VerticalAlignment="Center" Margin="0,0,6,0" MaxWidth="260" TextTrimming="CharacterEllipsis" ToolTip="장비 구성"
+                               AutomationProperties.AutomationId="LineName" Visibility="{Binding IsLine, Converter={StaticResource Visible}}"/>
+                    <ComboBox Width="160" AutomationProperties.Name="역할" Visibility="{Binding IsLine, Converter={StaticResource Visible}, ConverterParameter=!}"
+                              ItemsSource="{Binding Settings.Roles}" DisplayMemberPath="Text" SelectedValuePath="Value"
                               SelectedValue="{Binding Settings.Role}" IsEnabled="{Binding IsStarted, Converter={StaticResource Not}}"
                               ToolTip="연결을 끊은 상태에서 바꿉니다" ToolTipService.ShowOnDisabled="True"/>
                     <Button Content="연결" Width="60" Command="{Binding ConnectCommand}"/>

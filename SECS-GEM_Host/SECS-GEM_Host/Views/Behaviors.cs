@@ -2,7 +2,9 @@ using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Xaml.Behaviors;
 
 namespace SECS_GEM_Host.Views;
@@ -43,36 +45,53 @@ public sealed class UndoKeysBehavior : Behavior<UIElement>
     }
 }
 
-/// <summary>칸마다 입력 상자를 둔 표.</summary>
+/// <summary>칸마다 입력 상자를 둔 표. 다른 표나 화면에서 고른 줄도 보이게 한다.</summary>
 public sealed class EditRowsBehavior : Behavior<DataGrid>
 {
     protected override void OnAttached()
     {
         AssociatedObject.LoadingRow += OnLoadingRow;
         AssociatedObject.UnloadingRow += OnUnloadingRow;
+        AssociatedObject.SelectionChanged += Show;
     }
 
     protected override void OnDetaching()
     {
         AssociatedObject.LoadingRow -= OnLoadingRow;
         AssociatedObject.UnloadingRow -= OnUnloadingRow;
+        AssociatedObject.SelectionChanged -= Show;
     }
 
     // 표가 아니라 줄에서 받는다: Enter는 표가 먼저 처리한다
     void OnLoadingRow(object? sender, DataGridRowEventArgs e)
     {
         e.Row.PreviewGotKeyboardFocus += Select;
+        e.Row.PreviewKeyDown += Commit;
         e.Row.KeyDown += Next;
     }
 
     void OnUnloadingRow(object? sender, DataGridRowEventArgs e)
     {
         e.Row.PreviewGotKeyboardFocus -= Select;
+        e.Row.PreviewKeyDown -= Commit;
         e.Row.KeyDown -= Next;
+    }
+
+    // 칸 안의 콤보 상자가 고른 것도 이 이벤트로 온다
+    static void Show(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.OriginalSource is DataGrid { SelectedItem: { } row } grid) grid.ScrollIntoView(row);
     }
 
     // 글을 치는 줄이 고른 줄이다: [아래에 추가]와 [항목 삭제]가 그 줄에 한다
     static void Select(object sender, KeyboardFocusChangedEventArgs e) => ((DataGridRow)sender).IsSelected = true;
+
+    // Ctrl+S로는 칸을 떠나지 않는다: 떠날 때 반영하는 칸(번호)을 저장하기 전에 반영한다
+    static void Commit(object sender, KeyEventArgs e)
+    {
+        if (e.KeyboardDevice.Modifiers == ModifierKeys.Control && (e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key) == Key.S && e.OriginalSource is TextBox box)
+            box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+    }
 
     // Enter는 아랫줄의 같은 칸으로 간다. 그냥 두면 표가 고른 줄만 옮기고 커서는 이 줄에 남는다
     static void Next(object sender, KeyEventArgs e)
@@ -93,6 +112,90 @@ public sealed class NewestLineBehavior : Behavior<ListBox>
     void OnChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (e.Action == NotifyCollectionChangedAction.Add) AssociatedObject.ScrollIntoView(e.NewItems![0]);
+    }
+}
+
+/// <summary>표가 끝을 보고 있으면 새 줄을 따라 내려간다 (통신 로그). 위로 올려서 읽는 중이면 그대로 둔다.</summary>
+public sealed class FollowEndBehavior : Behavior<DataGrid>
+{
+    bool _follow = true;
+
+    protected override void OnAttached()
+    {
+        ((INotifyCollectionChanged)AssociatedObject.Items).CollectionChanged += OnItems;
+        AssociatedObject.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnScroll));
+    }
+
+    protected override void OnDetaching()
+    {
+        ((INotifyCollectionChanged)AssociatedObject.Items).CollectionChanged -= OnItems;
+        AssociatedObject.RemoveHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnScroll));
+    }
+
+    // 다른 실행이나 다른 Lot의 로그로 바뀌면 다시 끝부터 본다
+    void OnItems(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset) _follow = true;
+    }
+
+    void OnScroll(object sender, ScrollChangedEventArgs e)
+    {
+        var scroller = (ScrollViewer)e.OriginalSource;
+        if (e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0) _follow = scroller.VerticalOffset >= scroller.ScrollableHeight - 1;
+        else if (_follow) Dispatcher.InvokeAsync(scroller.ScrollToEnd, DispatcherPriority.Loaded); // 줄이 다 만들어진 뒤에: 만들다 만 줄은 바인딩 오류를 남긴다
+    }
+}
+
+/// <summary>표에 열을 더한다: 줄의 Cells[i]를 보이는 열을 제목마다 하나씩. 단계나 장비가 장비 구성에 따라 달라서 XAML에 적어 둘 수 없다.</summary>
+public sealed class ColumnsBehavior : Behavior<DataGrid>
+{
+    public static readonly DependencyProperty HeadersProperty = DependencyProperty.Register(nameof(Headers), typeof(IReadOnlyList<object>), typeof(ColumnsBehavior),
+        new PropertyMetadata(null, (d, _) => ((ColumnsBehavior)d).Build()));
+
+    readonly List<DataGridColumn> _added = new();
+
+    public IReadOnlyList<object>? Headers { get => (IReadOnlyList<object>?)GetValue(HeadersProperty); set => SetValue(HeadersProperty, value); }
+
+    /// <summary>열 제목의 모양. 없으면 글자 그대로.</summary>
+    public DataTemplate? HeaderTemplate { get; set; }
+
+    /// <summary>한 칸의 모양. 없으면 글자 그대로.</summary>
+    public DataTemplate? CellTemplate { get; set; }
+
+    /// <summary>몇 번째 열 앞에 넣을지. 없으면 맨 뒤.</summary>
+    public int? Before { get; set; }
+
+    public DataGridLength Width { get; set; } = new(1, DataGridLengthUnitType.Star);
+
+    public double MinWidth { get; set; }
+
+    protected override void OnAttached() => Build();
+
+    void Build()
+    {
+        if (AssociatedObject is not { Columns: var columns }) return;
+        foreach (var column in _added) columns.Remove(column);
+        _added.Clear();
+        for (int i = 0; i < Headers?.Count; i++)
+        {
+            var column = new CellColumn(i) { Header = Headers[i], HeaderTemplate = HeaderTemplate, CellTemplate = CellTemplate, Width = Width, MinWidth = MinWidth };
+            _added.Add(column);
+            columns.Insert(Before + i ?? columns.Count, column);
+        }
+    }
+
+    sealed class CellColumn : DataGridTemplateColumn
+    {
+        readonly int _index;
+
+        public CellColumn(int index) => _index = index;
+
+        protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
+        {
+            var content = new ContentPresenter { ContentTemplate = CellTemplate };
+            content.SetBinding(ContentPresenter.ContentProperty, new Binding($"Cells[{_index}]"));
+            return content;
+        }
     }
 }
 

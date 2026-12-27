@@ -10,6 +10,10 @@
                 <Button Style="{StaticResource Tool}" Tag="{StaticResource RunIcon}" Content="보내기" Command="{Binding SendCommand}"/>
                 <Button Style="{StaticResource Tool}" Content="메시지 설정으로 저장" Command="{Binding SaveAsPresetCommand}" ToolTip="저장해 두고 시나리오에서 다시 씁니다"/>
                 <Rectangle Style="{StaticResource ToolLine}"/>
+                <TextBlock Text="보낼 곳" VerticalAlignment="Center" Margin="4,0,6,0"/>
+                <ComboBox MinWidth="90" ItemsSource="{Binding Target.Names}" SelectedItem="{Binding Target.Name}" AutomationProperties.Name="보낼 곳"
+                          ToolTip="장비 구성으로 연결하면 그 장비들도 고를 수 있습니다"/>
+                <Rectangle Style="{StaticResource ToolLine}"/>
                 <Button Style="{StaticResource Tool}" Content="로그 지우기" Command="{Binding ClearLogCommand}"/>
             </StackPanel>
         </Border>
@@ -81,8 +85,9 @@
             <Border Grid.Column="4" Style="{StaticResource Pane}">
                 <DockPanel>
                     <Border Style="{StaticResource Caption}"><TextBlock Style="{StaticResource CaptionText}" Text="통신 로그"/></Border>
+                    <!-- Pixel: 줄마다 높이가 달라서 Item이면 배치 계산이 끝나지 않고 화면이 몇 초씩 멈춘다 -->
                     <ListBox AutomationProperties.Name="Log" ItemsSource="{Binding Log}" FontFamily="{StaticResource Mono}"
-                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" BorderThickness="0">
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" BorderThickness="0">
                         <i:Interaction.Behaviors>
                             <v:NewestLineBehavior/>
                         </i:Interaction.Behaviors>

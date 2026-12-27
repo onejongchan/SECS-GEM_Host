@@ -24,6 +24,8 @@
 
         <v:VisibleConverter x:Key="Visible"/>
         <v:NotConverter x:Key="Not"/>
+        <v:IsConverter x:Key="Is"/>
+        <v:LotStateTextConverter x:Key="LotStateText"/>
         <v:OutcomeTextConverter x:Key="OutcomeText"/>
         <v:OutcomeBrushConverter x:Key="OutcomeBrush" Passed="{StaticResource PassBrush}" Failed="{StaticResource FailBrush}"/>
         <v:SymbolConverter x:Key="Symbol"/>
@@ -255,6 +257,8 @@
             <Setter Property="AutoGenerateColumns" Value="False"/>
             <Setter Property="IsReadOnly" Value="True"/>
             <Setter Property="HeadersVisibility" Value="Column"/>
+            <!-- 숨긴 줄 머리글의 너비도 없앤다: 스크롤하며 다시 쓰는 줄에서는 머리글이 나타나 줄이 밀리기도 한다 -->
+            <Setter Property="RowHeaderWidth" Value="0"/>
             <Setter Property="GridLinesVisibility" Value="All"/>
             <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource GridLineBrush}"/>
             <Setter Property="VerticalGridLinesBrush" Value="{StaticResource GridLineBrush}"/>
@@ -303,6 +307,21 @@
                     <Setter Property="Foreground" Value="Black"/>
                 </Trigger>
             </Style.Triggers>
+        </Style>
+        <!-- 칸마다 입력칸을 둔 표: 포커스는 안의 입력칸이 받는다. EditRowsBehavior와 함께 쓴다 -->
+        <Style x:Key="InputGrid" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="RowHeight" Value="25"/>
+            <Setter Property="CanUserSortColumns" Value="False"/>
+            <!-- 스크롤할 때 줄을 다시 쓰지 않고 새로 만든다: 다시 쓰면 입력칸마다 바뀐 글자를 한글 입력기에 알리느라 1~2초씩 멈춘다 -->
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Standard"/>
+            <Setter Property="CellStyle">
+                <Setter.Value>
+                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                        <Setter Property="Padding" Value="1"/>
+                        <Setter Property="Focusable" Value="False"/>
+                    </Style>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="TabItem">
             <Setter Property="Padding" Value="10,2"/>

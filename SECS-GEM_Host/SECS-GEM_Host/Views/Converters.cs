@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
+using SecsGem.Simulation.Lots;
 using SecsGem.Simulation.Scenarios;
 using SECS_GEM_Host.ViewModels;
 
@@ -35,6 +36,14 @@ public sealed class NotConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => value is not true;
 }
 
+/// <summary>여럿 중 하나를 고르는 단추: 값의 이름이 ConverterParameter와 같으면 눌린 것이다.</summary>
+public sealed class IsConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value?.ToString() == parameter as string;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => value is true ? Enum.Parse(targetType, (string)parameter!) : Binding.DoNothing;
+}
+
 /// <summary>보이기만 하는 변환. 값이 없으면 그 속성의 기본값으로 둔다.</summary>
 public abstract class OneWayConverter<T> : IValueConverter
 {
@@ -49,6 +58,12 @@ public abstract class OneWayConverter<T> : IValueConverter
 public sealed class OutcomeTextConverter : OneWayConverter<RunOutcome>
 {
     protected override object Convert(RunOutcome outcome) => Options.OutcomeText(outcome);
+}
+
+/// <summary>Lot 상태의 글자: 대기, 등록 중, 등록됨, 진행 중, 보류, 완료.</summary>
+public sealed class LotStateTextConverter : OneWayConverter<LotState>
+{
+    protected override object Convert(LotState state) => Options.LotStateText(state);
 }
 
 /// <summary>결과의 색: 성공·참이면 Passed, 실패·거짓이면 Failed. 중지와 실행 중은 따로 정하지 않으면 검정.</summary>

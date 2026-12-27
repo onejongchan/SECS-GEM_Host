@@ -1,7 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.IO;
-using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SecsGem.Simulation.Scenarios;
@@ -81,40 +79,33 @@ public sealed partial class HistoryViewModel : ObservableObject
         if (Selected != null) _scenarios.LoadInputs(Selected);
     }
 
-    /// <summary>[CSV로 내보내기]: 고른 실행을 CSV로 (엑셀에서 한글이 깨지지 않게 BOM을 붙인다).</summary>
+    /// <summary>[CSV로 내보내기]: 고른 실행을 CSV로.</summary>
     [RelayCommand]
     void Export()
     {
         if (Selected is not { } run) return;
-        if (_dialogs.SaveFile($"{run.Id} {run.Scenario}.csv".Replace('/', '_'), "CSV (*.csv)|*.csv") is not { } file) return;
-        var csv = new StringBuilder();
-        void Line(params object?[] cells) => csv.AppendLine(string.Join(",", cells.Select(c => Quote(Convert.ToString(c, CultureInfo.InvariantCulture) ?? ""))));
-        Line("실행", run.Id);
-        Line("시나리오", run.Scenario, $"v{run.ScenarioVersion}");
-        Line("역할", Options.RoleText(run.Role));
-        Line("시작", run.Started.ToString("yyyy-MM-dd HH:mm:ss.fff"));
-        Line("걸린 시간(초)", run.Seconds.ToString("0.000", CultureInfo.InvariantCulture));
-        Line("결과", Options.OutcomeText(run.Outcome), run.Summary);
-        Line("문제 단계", run.ProblemStep);
-        csv.AppendLine();
-        Line("단계", "종류", "결과", "설명", "시작", "초");
-        foreach (var s in run.Steps) Line(s.StepId, Options.KindText(s.Kind), s.Outcome, s.Detail, s.Started.ToString("HH:mm:ss.fff"), s.Seconds.ToString("0.000", CultureInfo.InvariantCulture));
-        csv.AppendLine();
-        Line("판정 단계", "조건", "실제값", "비교", "기준값", "결과", "설명");
+        var csv = new CsvFile();
+        csv.Line("실행", run.Id);
+        csv.Line("시나리오", run.Scenario, $"v{run.ScenarioVersion}");
+        csv.Line("역할", Options.RoleText(run.Role));
+        csv.Line("시작", run.Started.ToString("yyyy-MM-dd HH:mm:ss.fff"));
+        csv.Line("걸린 시간(초)", run.Seconds.ToString("0.000", CultureInfo.InvariantCulture));
+        csv.Line("결과", Options.OutcomeText(run.Outcome), run.Summary);
+        csv.Line("문제 단계", run.ProblemStep);
+        csv.Line();
+        csv.Line("단계", "종류", "결과", "설명", "시작", "초");
+        foreach (var s in run.Steps) csv.Line(s.StepId, Options.KindText(s.Kind), s.Outcome, s.Detail, s.Started.ToString("HH:mm:ss.fff"), s.Seconds.ToString("0.000", CultureInfo.InvariantCulture));
+        csv.Line();
+        csv.Line("판정 단계", "조건", "실제값", "비교", "기준값", "결과", "설명");
         foreach (var s in run.Steps)
-            foreach (var j in s.Judgements) Line(s.StepId, j.Condition, j.Actual, ScenarioText.Symbol(j.Op), j.Expected, j.Passed ? "참" : "거짓", j.Reason());
-        csv.AppendLine();
-        Line("시간", "단계", "방향", "메시지", "값", "결과");
-        foreach (var e in run.Log) Line(e.Time.ToString("HH:mm:ss.fff"), e.StepId, e.Sent ? "송신" : "수신", e.Message, e.Data, e.Result);
-        csv.AppendLine();
-        Line("변수", "처음 값", "끝 값");
-        foreach (var v in run.Variables) Line(v.Variable, run.Inputs.FirstOrDefault(i => i.Variable == v.Variable)?.Value, v.Value);
-        try
-        {
-            File.WriteAllText(file, csv.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            _dialogs.Info($"저장했습니다: {file}");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _dialogs.Info($"저장하지 못했습니다: {ex.Message}"); }
+            foreach (var j in s.Judgements) csv.Line(s.StepId, j.Condition, j.Actual, ScenarioText.Symbol(j.Op), j.Expected, j.Passed ? "참" : "거짓", j.Reason());
+        csv.Line();
+        csv.Line("시간", "단계", "방향", "메시지", "값", "결과");
+        foreach (var e in run.Log) csv.Line(e.Time.ToString("HH:mm:ss.fff"), e.StepId, e.Sent ? "송신" : "수신", e.Message, e.Data, e.Result);
+        csv.Line();
+        csv.Line("변수", "처음 값", "끝 값");
+        foreach (var v in run.Variables) csv.Line(v.Variable, run.Inputs.FirstOrDefault(i => i.Variable == v.Variable)?.Value, v.Value);
+        csv.Save(_dialogs, $"{run.Id} {run.Scenario}.csv");
     }
 
     void Reload(bool newest = false)
@@ -193,8 +184,6 @@ public sealed partial class HistoryViewModel : ObservableObject
         }));
 
     static string Signed(decimal value) => (value > 0 ? "+" : "") + value.ToString("0.##########", CultureInfo.InvariantCulture);
-
-    static string Quote(string cell) => cell.IndexOfAny(new[] { ',', '"', '\n', '\r' }) < 0 ? cell : $"\"{cell.Replace("\"", "\"\"")}\"";
 }
 
 /// <summary>비교 표의 한 줄.</summary>

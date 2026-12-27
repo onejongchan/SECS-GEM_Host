@@ -8,13 +8,13 @@ namespace SECS_GEM_Host.ViewModels;
 /// <summary>"SVID / ECVID" tab: sends the IDs typed one per line as S1F3 (SVID) or S2F13 (ECVID) and lists the values.</summary>
 public partial class VidQueryViewModel : ObservableObject
 {
-    readonly HsmsConnection _host;
-
     [ObservableProperty] bool isEcvid;
     [ObservableProperty] string request = "";
     [ObservableProperty] string response = "";
 
-    public VidQueryViewModel(HsmsConnection host) => _host = host;
+    public VidQueryViewModel(SendTarget target) => Target = target;
+
+    public SendTarget Target { get; }
 
     [RelayCommand]
     async Task Send()
@@ -31,7 +31,7 @@ public partial class VidQueryViewModel : ObservableObject
         var body = Item.L(ids);
         try
         {
-            var reply = await _host.SendAsync(IsEcvid ? new SecsMessage(2, 13, true, body) : new SecsMessage(1, 3, true, body));
+            var reply = await Target.Connection.SendAsync(IsEcvid ? new SecsMessage(2, 13, true, body) : new SecsMessage(1, 3, true, body));
             Response = reply is { Function: not 0, Item: { Format: SecsFormat.L } list }
                 ? string.Join(Environment.NewLine, list.Items.Select(Display))
                 : $"응답 오류: {reply?.Name}";

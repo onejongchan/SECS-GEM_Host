@@ -1,0 +1,172 @@
+<UserControl x:Class="SECS_GEM_Host.Views.LineStepsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SECS_GEM_Host.ViewModels"
+             xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors">
+    <!-- DataContext: LineEditViewModel -->
+    <DockPanel>
+        <Border Style="{StaticResource Caption}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource CaptionText}" Text="오는 순서대로" Margin="0,0,10,0"/>
+                <Button Style="{StaticResource Tool}" Content="추가" AutomationProperties.Name="단계 추가" Command="{Binding AddStepCommand}" ToolTip="고른 단계 아래에 넣습니다"/>
+                <Button Style="{StaticResource Tool}" Content="삭제" AutomationProperties.Name="단계 삭제" Command="{Binding RemoveStepCommand}"/>
+                <Rectangle Style="{StaticResource ToolLine}"/>
+                <Button Style="{StaticResource Tool}" Content="위로" Command="{Binding MoveUpCommand}"/>
+                <Button Style="{StaticResource Tool}" Content="아래로" Command="{Binding MoveDownCommand}"/>
+                <Rectangle Style="{StaticResource ToolLine}"/>
+                <Button Style="{StaticResource Tool}" Content="이벤트 보기" Command="{Binding ShowEventCommand}" ToolTip="고른 단계의 이벤트와 리포트를 봅니다"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 고른 단계가 명령이면: 파라미터와 보낼 메시지 -->
+        <Grid DockPanel.Dock="Bottom" Height="190" DataContext="{Binding SelectedStep}">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsCommand}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="200"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*" MinWidth="150"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel>
+                <Border Style="{StaticResource Caption}" BorderThickness="0,1">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Style="{StaticResource Tool}" Content="추가" AutomationProperties.Name="파라미터 추가" Command="{Binding AddParameterCommand}"/>
+                            <Button Style="{StaticResource Tool}" Content="삭제" AutomationProperties.Name="파라미터 삭제" Command="{Binding RemoveParameterCommand}"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource CaptionText}" Text="{Binding Rcmd, StringFormat={}{0} 파라미터}"/>
+                    </DockPanel>
+                </Border>
+                <DataGrid Style="{StaticResource InputGrid}" ItemsSource="{Binding Parameters}" SelectedItem="{Binding SelectedParameter}" EnableRowVirtualization="False" AutomationProperties.Name="파라미터 표">
+                    <i:Interaction.Behaviors>
+                        <v:EditRowsBehavior/>
+                    </i:Interaction.Behaviors>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="CPNAME" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="CPNAME"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="80">
+                            <DataGridTemplateColumn.Header>
+                                <TextBlock Text="형식" ToolTip="CPVAL의 형식. L이면 쉼표로 나눈 값마다 A 하나씩 들어갑니다"/>
+                            </DataGridTemplateColumn.Header>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><ComboBox Style="{StaticResource CellCombo}" ItemsSource="{x:Static vm:Options.Formats}" SelectedItem="{Binding Format, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="파라미터 형식"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="*">
+                            <DataGridTemplateColumn.Header>
+                                <TextBlock Text="값" ToolTip="{}{이름}은 보낼 때 그 Lot의 값으로 채웁니다. 정해진 값은 그대로 씁니다"/>
+                            </DataGridTemplateColumn.Header>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ComboBox Style="{StaticResource CellCombo}" IsEditable="True" ItemsSource="{Binding DataContext.SelectedStep.ParameterValues, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="파라미터 값"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+            <GridSplitter Grid.Column="1"/>
+            <DockPanel Grid.Column="2">
+                <Border Style="{StaticResource Caption}" BorderThickness="0,1"><TextBlock Style="{StaticResource CaptionText}" Text="보낼 메시지의 예"/></Border>
+                <TextBox Style="{StaticResource Code}" Text="{Binding Sample, Mode=OneWay}" BorderThickness="0" AutomationProperties.Name="보낼 명령"/>
+            </DockPanel>
+        </Grid>
+
+        <!-- 줄마다 고를 이벤트가 달라서 줄을 다시 쓰지 않는다: 다시 쓰면 콤보 상자가 앞 줄의 값을 비운다 -->
+        <DataGrid Style="{StaticResource InputGrid}" ItemsSource="{Binding Steps}" SelectedItem="{Binding SelectedStep}" EnableRowVirtualization="False" AutomationProperties.Name="단계 표">
+            <i:Interaction.Behaviors>
+                <v:EditRowsBehavior/>
+            </i:Interaction.Behaviors>
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="38" MinWidth="38">
+                    <DataGridTemplateColumn.Header>
+                        <TextBlock Text="사용" Margin="-4,0" ToolTip="끄면 그 단계가 오지 않아도 문제로 보지 않습니다"/>
+                    </DataGridTemplateColumn.Header>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate><CheckBox IsChecked="{Binding IsUsed, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" AutomationProperties.Name="{Binding Title, StringFormat={}{0} 사용}"/></DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="No" Width="34" MinWidth="34">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Border x:Name="cell" Margin="-1" Background="Transparent">
+                                <TextBlock Text="{Binding Number}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Problem, Converter={StaticResource Visible}}" Value="Visible">
+                                    <Setter TargetName="cell" Property="Background" Value="{StaticResource HoldFillBrush}"/>
+                                    <Setter TargetName="cell" Property="ToolTip" Value="{Binding Problem}"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="장비" Width="100" MinWidth="80">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ComboBox Style="{StaticResource CellCombo}" ItemsSource="{Binding DataContext.Equipments, RelativeSource={RelativeSource AncestorType=UserControl}}" DisplayMemberPath="Name"
+                                      SelectedItem="{Binding Equipment, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="단계 장비"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="단계" Width="1.2*" MinWidth="120">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="단계 이름"/></DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="메시지" Width="158" MinWidth="120">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ComboBox Style="{StaticResource CellCombo}" ItemsSource="{x:Static vm:Options.StepMessages}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding Message, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="단계 메시지"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="CEID 또는 RCMD" Width="1.2*" MinWidth="120">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <ComboBox Style="{StaticResource CellCombo}" ItemsSource="{Binding Equipment.Events}" DisplayMemberPath="Text" SelectedItem="{Binding Event, UpdateSourceTrigger=PropertyChanged}" MaxDropDownHeight="400" AutomationProperties.Name="단계 이벤트"
+                                          Visibility="{Binding IsEvent, Converter={StaticResource Visible}}"/>
+                                <TextBox Style="{StaticResource CellText}" Text="{Binding Rcmd, UpdateSourceTrigger=PropertyChanged}" Padding="3,2" AutomationProperties.Name="RCMD" Visibility="{Binding IsCommand, Converter={StaticResource Visible}}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Width="86" MinWidth="70">
+                    <DataGridTemplateColumn.Header>
+                        <TextBlock Text="단위" ToolTip="이 단계가 무엇마다 한 번인지"/>
+                    </DataGridTemplateColumn.Header>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ComboBox Style="{StaticResource CellCombo}" ItemsSource="{x:Static vm:LineEditViewModel.Scopes}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding Scope, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="단계 단위"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Width="58" MinWidth="58">
+                    <DataGridTemplateColumn.Header>
+                        <TextBlock Text="시간(초)" Margin="-4,0" ToolTip="SECS-GEM_Client의 가상 장비가 이 단계를 하기 전에 쓰는 시간"/>
+                    </DataGridTemplateColumn.Header>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Seconds, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="단계 시간"/></DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="실리는 값" Width="1.6*" MinWidth="80">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate><TextBlock Style="{StaticResource LongText}" Text="{Binding Values}" Margin="5,0"/></DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

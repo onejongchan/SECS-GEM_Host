@@ -91,7 +91,7 @@ public sealed class SecsSession
     }
 
     /// <summary>Host replies to equipment-initiated primaries (SEMI E5 / E30).</summary>
-    static SecsMessage HostReply(SecsMessage m) => (m.Stream, m.Function) switch
+    internal static SecsMessage HostReply(SecsMessage m) => (m.Stream, m.Function) switch
     {
         (1, 1) => new(1, 2, false, L()),                                        // host answers with an empty list
         (1, 13) => new(1, 14, false, L(B(0), L())),                            // COMMACK 0

@@ -1,4 +1,5 @@
 using SecsGem;
+using SecsGem.Simulation.Lots;
 using SecsGem.Simulation.Scenarios;
 using static SecsGem.SecsFormat;
 
@@ -24,7 +25,35 @@ public static class SampleProject
             store.SaveScenario(scenario);
             added++;
         }
-        return added;
+        return added + AddLines(store) + AddJobs(store);
+    }
+
+    /// <summary>장비 구성: 두 장비(SAW, VISION)를 지나는 것과 장비가 하나인 것.</summary>
+    public static int AddLines(ProjectStore store)
+    {
+        var missing = new[] { LineTemplates.SawVision(), LineTemplates.Single() }.Where(line => store.FindLine(line.Name) == null).ToList();
+        foreach (var line in missing) store.SaveLine(line);
+        return missing.Count;
+    }
+
+    /// <summary>Lot이 둘인 Job: SECS-GEM_Client의 가상 장비에 MAG-001과 MAG-002를 넣으면 두 Lot이 겹쳐 돈다.</summary>
+    public static int AddJobs(ProjectStore store)
+    {
+        const string name = "JOB-001";
+        if (store.FindJob(name) != null) return 0;
+        store.SaveJob(new Job
+        {
+            Name = name,
+            Line = LineTemplates.SawVision().Name,
+            Map = string.Join("\n", Enumerable.Repeat("111111111111", 6)),
+            Lots = new[] { "001", "002" }.Select(no => new Lot
+            {
+                LotId = $"LOT-{no}",
+                MagazineId = $"MAG-{no}",
+                StripIds = Enumerable.Range(1, 5).Select(i => $"LOT-{no}-{i:00}").ToList(),
+            }).ToList(),
+        });
+        return 1;
     }
 
     static IEnumerable<MessagePreset> Messages()

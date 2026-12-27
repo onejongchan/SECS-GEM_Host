@@ -153,7 +153,7 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <ComboBox Style="{StaticResource CellCombo}" ItemsSource="{Binding DataContext.Formats, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                      SelectedItem="{Binding Format}" AutomationProperties.Name="형식"/>
+                                                      SelectedItem="{Binding Format, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="형식"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>

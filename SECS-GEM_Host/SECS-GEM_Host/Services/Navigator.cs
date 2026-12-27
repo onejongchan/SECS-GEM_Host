@@ -1,11 +1,15 @@
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
+using SECS_GEM_Host.ViewModels;
+using SECS_GEM_Host.Views;
 
 namespace SECS_GEM_Host.Services;
 
 public enum Page
 {
     Scenarios,
+    Jobs,
+    Lines,
     Messages,
     History,
     ManualSend,
@@ -31,6 +35,9 @@ public interface IDialogs
 
     /// <summary>저장할 파일 경로. 취소하면 null.</summary>
     string? SaveFile(string fileName, string filter);
+
+    /// <summary>장비가 알려 준 목록에서 표에 넣을 것을 고르는 창. [넣기]를 눌렀으면 true.</summary>
+    bool Choose(NameListViewModel names);
 }
 
 public sealed class Dialogs : IDialogs
@@ -53,6 +60,8 @@ public sealed class Dialogs : IDialogs
         var dialog = new Microsoft.Win32.SaveFileDialog { FileName = fileName, Filter = filter };
         return dialog.ShowDialog(Owner) == true ? dialog.FileName : null;
     }
+
+    public bool Choose(NameListViewModel names) => new NameListWindow(names) { Owner = Owner }.ShowDialog() == true;
 
     static Window Owner => Application.Current.MainWindow;
 }

@@ -1,0 +1,131 @@
+<UserControl x:Class="SECS_GEM_Host.Views.JobEditView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors">
+    <!-- DataContext: JobEditViewModel -->
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="430" MinWidth="250"/>
+            <ColumnDefinition Width="4"/>
+            <ColumnDefinition Width="230" MinWidth="120"/>
+            <ColumnDefinition Width="4"/>
+            <ColumnDefinition Width="*" MinWidth="200"/>
+        </Grid.ColumnDefinitions>
+
+        <Border Style="{StaticResource Pane}">
+            <DockPanel>
+                <Border Style="{StaticResource Caption}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource CaptionText}" Text="{Binding Name}" AutomationProperties.AutomationId="JobName"/>
+                        <TextBlock Style="{StaticResource CaptionText}" Text=" *" ToolTip="저장하지 않은 변경이 있습니다" Visibility="{Binding IsDirty, Converter={StaticResource Visible}}"/>
+                    </StackPanel>
+                </Border>
+                <StackPanel DockPanel.Dock="Top" Margin="10,8">
+                    <DockPanel Style="{StaticResource Field}">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="이름"/>
+                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Job 이름"/>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource Field}">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="장비 구성"/>
+                        <ComboBox ItemsSource="{Binding LineNames}" SelectedItem="{Binding Line}" AutomationProperties.Name="장비 구성" ToolTip="장비 설정 화면에서 만듭니다"/>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource Field}" ToolTip="명령의 {PPID}에 들어갑니다">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Recipe"/>
+                        <TextBox Text="{Binding Recipe, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Recipe"/>
+                    </DockPanel>
+                </StackPanel>
+                <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}" BorderThickness="0,1" Padding="8,1,2,1">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource CaptionText}" Text="Lot" Margin="0,0,10,0"/>
+                        <Button Style="{StaticResource Tool}" Content="추가" AutomationProperties.Name="Lot 추가" Command="{Binding AddLotCommand}" ToolTip="마지막 Lot 다음 번호로 더합니다"/>
+                        <Button Style="{StaticResource Tool}" Content="삭제" AutomationProperties.Name="Lot 삭제" Command="{Binding RemoveLotCommand}"/>
+                    </StackPanel>
+                </Border>
+                <DataGrid Style="{StaticResource InputGrid}" ItemsSource="{Binding Lots}" SelectedItem="{Binding SelectedLot}" AutomationProperties.Name="Lot 목록">
+                    <i:Interaction.Behaviors>
+                        <v:EditRowsBehavior/>
+                    </i:Interaction.Behaviors>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Lot ID" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding LotId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Lot ID"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="*">
+                            <DataGridTemplateColumn.HeaderTemplate>
+                                <DataTemplate><TextBlock Text="{Binding DataContext.Profile.Magazine, RelativeSource={RelativeSource AncestorType=UserControl}, StringFormat={}{0} ID}"/></DataTemplate>
+                            </DataGridTemplateColumn.HeaderTemplate>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding MagazineId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Magazine ID"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="74">
+                            <DataGridTemplateColumn.HeaderTemplate>
+                                <DataTemplate><TextBlock Text="{Binding DataContext.Profile.Strip, RelativeSource={RelativeSource AncestorType=UserControl}, StringFormat={}{0} 수}"/></DataTemplate>
+                            </DataGridTemplateColumn.HeaderTemplate>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Text="{Binding StripCount}" Margin="7,0"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+        <GridSplitter Grid.Column="1"/>
+
+        <Border Grid.Column="2" Visibility="{Binding Profile.NeedsStrips, Converter={StaticResource Visible}}">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Pane}">
+                    <Style.Triggers>
+                        <!-- Map이 없는 흐름이면 그 자리까지 쓴다 -->
+                        <DataTrigger Binding="{Binding Profile.NeedsMap}" Value="False">
+                            <Setter Property="Grid.ColumnSpan" Value="3"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <DockPanel>
+                <Border Style="{StaticResource Caption}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource CaptionText}" Text="{Binding Profile.Strip, StringFormat={}{0} ID}" ToolTip="한 줄에 하나씩. 여러 줄을 붙여 넣을 수 있습니다"/>
+                        <TextBlock Style="{StaticResource CaptionText}" FontWeight="Normal" Margin="8,0,0,0" Text="{Binding SelectedLot.LotId}"/>
+                    </StackPanel>
+                </Border>
+                <TextBox Text="{Binding SelectedLot.Strips, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" BorderThickness="0"
+                         FontFamily="{StaticResource Mono}" FontSize="13" Padding="6,4" AutomationProperties.Name="Strip ID"/>
+            </DockPanel>
+        </Border>
+        <GridSplitter Grid.Column="3" Visibility="{Binding Profile.NeedsMap, Converter={StaticResource Visible}}"/>
+
+        <Border Grid.Column="4" Style="{StaticResource Pane}" Visibility="{Binding Profile.NeedsMap, Converter={StaticResource Visible}}">
+            <DockPanel>
+                <Border Style="{StaticResource Caption}">
+                    <DockPanel LastChildFill="False">
+                        <TextBlock Style="{StaticResource CaptionText}" Text="처음 Map" ToolTip="장비가 처음 받아 가는 Map입니다. 한 줄이 한 행이고 한 Job에서는 모두 같습니다. '.'은 빈 자리입니다"/>
+                        <TextBlock Text="{Binding MapInfo}" VerticalAlignment="Center" Margin="10,0,0,0" AutomationProperties.AutomationId="MapInfo">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMapWrong}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource FailBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBox Width="36" MinHeight="21" VerticalAlignment="Center" Text="{Binding Rows, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Map 행"/>
+                            <TextBlock Text="행" VerticalAlignment="Center" Margin="4,0,8,0"/>
+                            <TextBox Width="36" MinHeight="21" VerticalAlignment="Center" Text="{Binding Columns, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Map 열"/>
+                            <TextBlock Text="열" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                            <Button Style="{StaticResource Tool}" Content="새 Map" Command="{Binding NewMapCommand}" ToolTip="모두 양품(1)인 Map으로 바꿉니다"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <TextBox Text="{Binding Map, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top" BorderThickness="0"
+                         FontFamily="{StaticResource Mono}" FontSize="13" Padding="6,4" AutomationProperties.Name="처음 Map"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

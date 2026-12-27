@@ -1,0 +1,199 @@
+<UserControl x:Class="SECS_GEM_Host.Views.EquipmentTablesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SECS_GEM_Host.ViewModels"
+             xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors">
+    <!-- DataContext: EquipmentEditViewModel. 왼쪽부터 VID를 리포트에, 리포트를 이벤트에 넣는다. 번호 칸은 다 고친 뒤에 반영한다: 그 번호를 쓰던 곳도 함께 바꾸기 때문이다 -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" MinHeight="120"/>
+            <RowDefinition Height="4"/>
+            <RowDefinition Height="200" MinHeight="50"/>
+        </Grid.RowDefinitions>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.35*" MinWidth="200"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*" MinWidth="200"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*" MinWidth="200"/>
+            </Grid.ColumnDefinitions>
+
+            <DockPanel>
+                <Border Style="{StaticResource Caption}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Style="{StaticResource Tool}" Content="추가" AutomationProperties.Name="VID 추가" Command="{Binding AddVariableCommand}"/>
+                            <Button Style="{StaticResource Tool}" Content="삭제" AutomationProperties.Name="VID 삭제" Command="{Binding RemoveVariableCommand}"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource CaptionText}" Text="VID"/>
+                    </DockPanel>
+                </Border>
+                <DataGrid Style="{StaticResource InputGrid}" ItemsSource="{Binding Variables}" SelectedItem="{Binding SelectedVariable}" AutomationProperties.Name="VID 표">
+                    <i:Interaction.Behaviors>
+                        <v:EditRowsBehavior/>
+                    </i:Interaction.Behaviors>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="Auto" MinWidth="66">
+                            <DataGridTemplateColumn.HeaderTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DataContext.SelectedReport.Rptid, RelativeSource={RelativeSource AncestorType=UserControl}, StringFormat=RPTID {0}, FallbackValue=''}" ToolTip="고른 리포트에 싣는 VID. 숫자는 실리는 순서"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.HeaderTemplate>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding IsIn, UpdateSourceTrigger=PropertyChanged}" Content="{Binding Place}" Margin="8,0,0,0" AutomationProperties.Name="{Binding Vid, StringFormat=VID {0} 싣기}"
+                                              IsEnabled="{Binding DataContext.HasReport, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="VID" Width="Auto" MinWidth="50">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Vid, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="VID"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="이름" Width="*" MinWidth="90">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="VID 이름"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="형식" Width="70" MinWidth="70">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><ComboBox Style="{StaticResource CellCombo}" ItemsSource="{x:Static vm:Options.Formats}" SelectedItem="{Binding Format, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="VID 형식"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="112" MinWidth="112">
+                            <DataGridTemplateColumn.Header>
+                                <TextBlock Text="쓰임" ToolTip="Host는 이것으로 어느 Lot의 이벤트인지 찾고 수량을 맞춥니다. 비워 둔 값은 통신 로그에 보이기만 합니다"/>
+                            </DataGridTemplateColumn.Header>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ComboBox Style="{StaticResource CellCombo}" ItemsSource="{x:Static vm:LineEditViewModel.Roles}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding Role, UpdateSourceTrigger=PropertyChanged}"
+                                              MaxDropDownHeight="400" AutomationProperties.Name="쓰임"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Width="76" MinWidth="76">
+                            <DataGridTemplateColumn.Header>
+                                <TextBlock Text="값" ToolTip="판정과 구분은 양품과 불량의 값을 차례로 씁니다 (예: PASS, FAIL). 비우면 OK, NG이고 숫자 형식이면 1, 0입니다. 쓰임이 없는 값은 SECS-GEM_Client의 가상 장비가 그대로 싣습니다"/>
+                            </DataGridTemplateColumn.Header>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBox Style="{StaticResource CellText}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="VID 값" Visibility="{Binding HasValue, Converter={StaticResource Visible}}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+            <GridSplitter Grid.Column="1"/>
+
+            <DockPanel Grid.Column="2">
+                <Border Style="{StaticResource Caption}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Style="{StaticResource Tool}" Content="추가" AutomationProperties.Name="리포트 추가" Command="{Binding AddReportCommand}"/>
+                            <Button Style="{StaticResource Tool}" Content="삭제" AutomationProperties.Name="리포트 삭제" Command="{Binding RemoveReportCommand}"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource CaptionText}" Text="리포트 (S2F33)"/>
+                    </DockPanel>
+                </Border>
+                <DataGrid Style="{StaticResource InputGrid}" ItemsSource="{Binding Reports}" SelectedItem="{Binding SelectedReport}" AutomationProperties.Name="리포트 표">
+                    <i:Interaction.Behaviors>
+                        <v:EditRowsBehavior/>
+                    </i:Interaction.Behaviors>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="Auto" MinWidth="80">
+                            <DataGridTemplateColumn.HeaderTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DataContext.SelectedEvent.Ceid, RelativeSource={RelativeSource AncestorType=UserControl}, StringFormat=CEID {0}, FallbackValue=''}" ToolTip="고른 이벤트에 연결한 리포트"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.HeaderTemplate>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding IsIn, UpdateSourceTrigger=PropertyChanged}" Margin="8,0,0,0" AutomationProperties.Name="{Binding Rptid, StringFormat=RPTID {0} 연결}"
+                                              IsEnabled="{Binding DataContext.HasEvent, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="RPTID" Width="Auto" MinWidth="50">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Rptid, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="RPTID"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="이름" Width="*" MinWidth="60">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="리포트 이름"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="VID" Width="1.1*" MinWidth="80">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Vids, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="리포트 VID" ToolTip="실리는 순서대로. 예: 3002, 3003"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="실리는 값" Width="*" MinWidth="70">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Style="{StaticResource LongText}" Text="{Binding Names}" Margin="5,0"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+            <GridSplitter Grid.Column="3"/>
+
+            <DockPanel Grid.Column="4">
+                <Border Style="{StaticResource Caption}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Style="{StaticResource Tool}" Content="추가" AutomationProperties.Name="이벤트 추가" Command="{Binding AddEventCommand}"/>
+                            <Button Style="{StaticResource Tool}" Content="삭제" AutomationProperties.Name="이벤트 삭제" Command="{Binding RemoveEventCommand}"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource CaptionText}" Text="이벤트 (S2F35, S2F37)"/>
+                    </DockPanel>
+                </Border>
+                <DataGrid Style="{StaticResource InputGrid}" ItemsSource="{Binding Events}" SelectedItem="{Binding SelectedEvent}" AutomationProperties.Name="이벤트 표">
+                    <i:Interaction.Behaviors>
+                        <v:EditRowsBehavior/>
+                    </i:Interaction.Behaviors>
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="36" MinWidth="36">
+                            <DataGridTemplateColumn.Header>
+                                <TextBlock Text="켬" ToolTip="S2F37로 켜는 이벤트. 끈 이벤트는 장비가 보고하지 않습니다"/>
+                            </DataGridTemplateColumn.Header>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><CheckBox IsChecked="{Binding IsOn, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" AutomationProperties.Name="{Binding Ceid, StringFormat=CEID {0} 켬}"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="CEID" Width="Auto" MinWidth="50">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Ceid, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="CEID"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="이름" Width="1.5*" MinWidth="90">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="이벤트 이름"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="RPTID" Width="Auto" MinWidth="54" MaxWidth="120">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Rptids, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="이벤트 RPTID" ToolTip="실리는 순서대로. 예: 3, 5"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="실리는 값" Width="*" MinWidth="70">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate><TextBlock Style="{StaticResource LongText}" Text="{Binding Names}" Margin="5,0"/></DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Grid>
+        <GridSplitter Grid.Row="1"/>
+
+        <DockPanel Grid.Row="2">
+            <Border Style="{StaticResource Caption}" BorderThickness="0,1"><TextBlock Style="{StaticResource CaptionText}" Text="보낼 메시지"/></Border>
+            <TextBox Style="{StaticResource Code}" Text="{Binding Preview, Mode=OneWay}" BorderThickness="0" AutomationProperties.Name="보낼 메시지"/>
+        </DockPanel>
+    </Grid>
+</UserControl>

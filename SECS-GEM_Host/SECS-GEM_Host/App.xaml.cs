@@ -16,6 +16,7 @@ namespace SECS_GEM_Host
     {
         static readonly ILog Log = LogManager.GetLogger(typeof(App));
         ServiceProvider? _services;
+        JobsViewModel? _jobs;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -31,12 +32,16 @@ namespace SECS_GEM_Host
                 .AddSingleton<UiLogAppender>()
                 .AddSingleton(_ => new ProjectStore(data))
                 .AddSingleton<SecsSession>()
+                .AddSingleton<LineSession>()
                 .AddSingleton<Navigator>()
                 .AddSingleton<IDialogs, Dialogs>()
                 .AddSingleton<SettingsViewModel>()
                 .AddSingleton<MessagesViewModel>()
                 .AddSingleton<ScenariosViewModel>()
+                .AddSingleton<LinesViewModel>()
+                .AddSingleton<JobsViewModel>()
                 .AddSingleton<HistoryViewModel>()
+                .AddTransient<SendTarget>() // 수동 송신과 SVID 화면이 따로 고른다
                 .AddSingleton<ManualSendViewModel>()
                 .AddSingleton<VidQueryViewModel>()
                 .AddSingleton<MainViewModel>()
@@ -46,6 +51,7 @@ namespace SECS_GEM_Host
             try
             {
                 MainWindow = _services.GetRequiredService<MainWindow>();
+                _jobs = _services.GetRequiredService<JobsViewModel>();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -59,6 +65,7 @@ namespace SECS_GEM_Host
         protected override void OnExit(ExitEventArgs e)
         {
             _ = _services?.GetRequiredService<HsmsConnection>().StopAsync(); // sends Separate.req to the equipment
+            _ = _jobs?.DisconnectAsync(); // 실행 중이던 Job의 결과도 저장한다
             base.OnExit(e);
         }
 

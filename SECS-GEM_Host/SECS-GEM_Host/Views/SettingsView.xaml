@@ -56,7 +56,7 @@
                         <TextBox Text="{Binding DataFolder, Mode=OneWay}" IsReadOnly="True" Background="{StaticResource ChromeBrush}" AutomationProperties.Name="프로젝트 폴더"/>
                     </DockPanel>
                     <TextBlock Style="{StaticResource Note}" Margin="0,6,0,8"
-                               Text="메시지 설정, 시나리오, 실행 이력을 JSON 파일로 저장합니다.&#10;지운 파일은 deleted 폴더에 남습니다. 다른 폴더는 --data &lt;폴더&gt;로 실행하면 됩니다."/>
+                               Text="메시지 설정, 시나리오, 장비 구성, Job, 실행 이력을 JSON 파일로 저장합니다.&#10;지운 파일은 deleted 폴더에 남습니다. 다른 폴더는 --data &lt;폴더&gt;로 실행하면 됩니다."/>
                     <Button Content="없어진 예제 다시 넣기" HorizontalAlignment="Left" Margin="0" Command="{Binding RestoreSamplesCommand}"/>
                 </StackPanel>
             </GroupBox>

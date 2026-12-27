@@ -28,7 +28,6 @@ public sealed partial class ManualSendViewModel : ObservableObject
         [(2, 41)] = "<L\n  <A \"START\">               * RCMD\n  <L\n    <L\n      <A \"LOTID\">         * CPNAME\n      <A \"LOT001\">        * CPVAL\n    >\n  >\n>",
     };
 
-    readonly SecsSession _session;
     readonly UiLogAppender _log;
     readonly SettingsViewModel _settings;
     readonly MessagesViewModel _messages;
@@ -42,10 +41,10 @@ public sealed partial class ManualSendViewModel : ObservableObject
     [ObservableProperty] string searchText = "";
     [ObservableProperty] MessageSpec? selectedTemplate;
 
-    public ManualSendViewModel(SecsSession session, UiLogAppender log, SettingsViewModel settings, MessagesViewModel messages,
+    public ManualSendViewModel(SendTarget target, UiLogAppender log, SettingsViewModel settings, MessagesViewModel messages,
         Navigator navigator, IDialogs dialogs)
     {
-        _session = session;
+        Target = target;
         _log = log;
         _settings = settings;
         _messages = messages;
@@ -58,6 +57,8 @@ public sealed partial class ManualSendViewModel : ObservableObject
         Templates = templates;
         settings.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SettingsViewModel.Role)) Templates.Refresh(); };
     }
+
+    public SendTarget Target { get; }
 
     /// <summary>지금 역할이 보내는 표준 메시지. 스트림별로 묶고 검색어(SxFy·이름·설명)로 거른다.</summary>
     public ICollectionView Templates { get; }
@@ -84,7 +85,7 @@ public sealed partial class ManualSendViewModel : ObservableObject
     async Task Send()
     {
         if (Build() is not { } message) return;
-        try { await _session.Connection.SendAsync(message); }
+        try { await Target.Connection.SendAsync(message); }
         catch (Exception ex) { FileLog.Info($"SEND {message.Name} failed: {ex.Message}"); }
     }
 

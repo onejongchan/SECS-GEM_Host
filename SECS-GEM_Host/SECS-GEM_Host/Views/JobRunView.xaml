@@ -1,0 +1,194 @@
+<UserControl x:Class="SECS_GEM_Host.Views.JobRunView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors">
+    <!-- DataContext: JobRunViewModel -->
+    <UserControl.Resources>
+        <v:OutcomeBrushConverter x:Key="OutcomeFill" Passed="{StaticResource PassBrush}" Failed="{StaticResource FailBrush}" Stopped="{StaticResource MutedBrush}" Running="{StaticResource AccentBrush}"/>
+
+        <DataTemplate x:Key="MagazineHeader">
+            <TextBlock Text="{Binding DataContext.Line.Magazine, RelativeSource={RelativeSource AncestorType=UserControl}, StringFormat={}{0} ID}"/>
+        </DataTemplate>
+        <DataTemplate x:Key="StripHeader">
+            <TextBlock Text="{Binding DataContext.Line.Strip, RelativeSource={RelativeSource AncestorType=UserControl}, StringFormat={}{0} ID}"/>
+        </DataTemplate>
+        <DataTemplate x:Key="TrayHeader">
+            <TextBlock Text="{Binding DataContext.Line.Tray, RelativeSource={RelativeSource AncestorType=UserControl}, StringFormat={}{0} ID}"/>
+        </DataTemplate>
+
+        <!-- 단계 열의 제목과 칸: 온 시각, 기다리는 중이면 노랑, 빠졌으면 빨강 -->
+        <DataTemplate x:Key="StepHeader">
+            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" ToolTip="{Binding Name}"/>
+        </DataTemplate>
+        <DataTemplate x:Key="StepCell">
+            <Border x:Name="cell" Margin="-6,-3" Padding="6,3">
+                <TextBlock x:Name="text" Text="{Binding Text}" VerticalAlignment="Center"/>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="Next">
+                    <Setter TargetName="cell" Property="Background" Value="{StaticResource HoldFillBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Missed">
+                    <Setter TargetName="cell" Property="Background" Value="{StaticResource FailFillBrush}"/>
+                    <Setter TargetName="text" Property="Foreground" Value="{StaticResource FailBrush}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" MinHeight="150"/>
+            <RowDefinition Height="4"/>
+            <RowDefinition Height="250" MinHeight="60"/>
+        </Grid.RowDefinitions>
+
+        <Border Style="{StaticResource Pane}">
+            <DockPanel>
+                <!-- 결과 -->
+                <Border DockPanel.Dock="Top" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Visibility="{Binding HasRecord, Converter={StaticResource Visible}}">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="92" Height="44" Background="{Binding Outcome, Converter={StaticResource OutcomeFill}}">
+                            <TextBlock Text="{Binding Outcome, Converter={StaticResource OutcomeText}}" Foreground="White" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       AutomationProperties.AutomationId="JobOutcome"/>
+                        </Border>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <TextBlock Text="보이는 Lot" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox Width="130" ItemsSource="{Binding LotNames}" SelectedItem="{Binding LotFilter}" AutomationProperties.Name="보이는 Lot" ToolTip="아래 표들을 이 Lot의 것만 보입니다"/>
+                        </StackPanel>
+                        <StackPanel Margin="10,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}" AutomationProperties.AutomationId="JobSummary"/>
+                            <StackPanel Orientation="Horizontal" TextElement.Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0">
+                                <TextBlock Text="{Binding Title}" Margin="0,0,16,0" AutomationProperties.AutomationId="JobTitle"/>
+                                <TextBlock Text="{Binding Elapsed}" Margin="0,0,16,0" ToolTip="실행 시간"/>
+                                <TextBlock Text="{Binding Counts}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Lot마다 한 줄 -->
+                <DataGrid DockPanel.Dock="Top" MaxHeight="160" ItemsSource="{Binding Lots}" SelectedItem="{Binding SelectedLot}" AutomationProperties.Name="Lot 진행"
+                          BorderThickness="0,0,0,1" BorderBrush="{StaticResource LineBrush}" Visibility="{Binding HasRecord, Converter={StaticResource Visible}}">
+                    <i:Interaction.Behaviors>
+                        <v:ColumnsBehavior Headers="{Binding EquipmentHeaders}" Before="3" Width="Auto" MinWidth="70"/>
+                    </i:Interaction.Behaviors>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Lot ID" Binding="{Binding LotId}" Width="130"/>
+                        <DataGridTextColumn HeaderTemplate="{StaticResource MagazineHeader}" Binding="{Binding MagazineId}" Width="110"/>
+                        <DataGridTemplateColumn Header="상태" Width="64" SortMemberPath="State">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="cell" Margin="-6,-3" Padding="6,3">
+                                        <TextBlock Text="{Binding State, Converter={StaticResource LotStateText}}" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding State}" Value="Held">
+                                            <Setter TargetName="cell" Property="Background" Value="{StaticResource FailFillBrush}"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="처리할 Unit" Binding="{Binding Handed}" Width="78"/>
+                        <DataGridTextColumn Header="OK" Binding="{Binding Ok}" Width="54"/>
+                        <DataGridTextColumn Header="NG" Binding="{Binding Ng}" Width="54"/>
+                        <DataGridTextColumn Header="합계" Binding="{Binding Total}" Width="54"/>
+                        <DataGridTextColumn Header="문제" Binding="{Binding Problems}" Width="46"/>
+                        <DataGridTextColumn Header="기다리는 것" Binding="{Binding Waiting}" Width="*" ElementStyle="{StaticResource LongText}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Strip마다 한 줄, 단계마다 한 열 -->
+                <DataGrid ItemsSource="{Binding Strips}" SelectedItem="{Binding SelectedStrip}" FrozenColumnCount="2" AutomationProperties.Name="Strip 진행"
+                          Visibility="{Binding HasStrips, Converter={StaticResource Visible}}">
+                    <i:Interaction.Behaviors>
+                        <v:ColumnsBehavior Headers="{Binding Steps}" HeaderTemplate="{StaticResource StepHeader}" CellTemplate="{StaticResource StepCell}" MinWidth="62"/>
+                    </i:Interaction.Behaviors>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Lot ID" Binding="{Binding LotId}" Width="90"/>
+                        <DataGridTextColumn HeaderTemplate="{StaticResource StripHeader}" Binding="{Binding StripId}" Width="100"/>
+                        <DataGridTextColumn Header="Unit" Binding="{Binding Units}" Width="44"/>
+                        <DataGridTextColumn Header="OK" Binding="{Binding Ok}" Width="44"/>
+                        <DataGridTextColumn Header="NG" Binding="{Binding Ng}" Width="36"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+        <GridSplitter Grid.Row="1"/>
+
+        <!-- 아래: 통신 로그, 문제, Tray와 고른 줄의 본문이나 Map -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="200"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="350" MinWidth="100"/>
+            </Grid.ColumnDefinitions>
+            <TabControl Padding="0" BorderBrush="{StaticResource LineBrush}">
+                <TabItem Header="통신 로그">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Bottom" Content="Unit마다 오는 메시지 빼고 보기" IsChecked="{Binding HideUnits}" Margin="6,3" HorizontalAlignment="Left" Visibility="{Binding HasUnits, Converter={StaticResource Visible}}"/>
+                        <DataGrid ItemsSource="{Binding Log}" SelectedItem="{Binding SelectedLog}" AutomationProperties.Name="Job 통신 로그" BorderThickness="0,0,0,1" BorderBrush="{StaticResource LineBrush}">
+                            <i:Interaction.Behaviors>
+                                <v:FollowEndBehavior/>
+                            </i:Interaction.Behaviors>
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource FailBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="시간" Binding="{Binding Time}" Width="92"/>
+                                <DataGridTextColumn Header="장비" Binding="{Binding Entry.Equipment}" Width="86" ElementStyle="{StaticResource LongText}"/>
+                                <DataGridTextColumn Header="방향" Binding="{Binding Direction}" Width="54"/>
+                                <DataGridTextColumn Header="메시지" Binding="{Binding Entry.Message}" Width="58"/>
+                                <DataGridTextColumn Header="단계" Binding="{Binding Entry.Step}" Width="136" ElementStyle="{StaticResource LongText}"/>
+                                <DataGridTextColumn Header="Lot ID" Binding="{Binding Entry.LotId}" Width="78" ElementStyle="{StaticResource LongText}"/>
+                                <DataGridTextColumn Header="회신" Binding="{Binding Entry.Reply}" Width="172" ElementStyle="{StaticResource LongText}"/>
+                                <DataGridTextColumn Header="내용" Binding="{Binding Content}" Width="*" MinWidth="80" ElementStyle="{StaticResource LongText}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+                <TabItem Header="{Binding ProblemCount}" HeaderStringFormat="문제 {0}" AutomationProperties.Name="문제">
+                    <DataGrid ItemsSource="{Binding Problems}" SelectedItem="{Binding SelectedProblem}" AutomationProperties.Name="문제 목록">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="시간" Binding="{Binding Time, StringFormat=HH:mm:ss.fff}" Width="92"/>
+                            <DataGridTextColumn Header="Lot ID" Binding="{Binding LotId}" Width="90" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTextColumn Header="대상" Binding="{Binding Target}" Width="100" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTextColumn Header="단계" Binding="{Binding Step}" Width="140" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTextColumn Header="내용" Binding="{Binding Text}" Width="*" ElementStyle="{StaticResource LongText}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+                <TabItem Header="{Binding Line.Tray}" AutomationProperties.Name="Tray" Visibility="{Binding HasTrays, Converter={StaticResource Visible}}">
+                    <DataGrid ItemsSource="{Binding Trays}" SelectedItem="{Binding SelectedTray}" AutomationProperties.Name="Tray 목록">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn HeaderTemplate="{StaticResource TrayHeader}" Binding="{Binding TrayId}" Width="120"/>
+                            <DataGridTextColumn Header="Lot ID" Binding="{Binding LotId}" Width="110"/>
+                            <DataGridTextColumn Header="구분" Binding="{Binding Kind}" Width="50"/>
+                            <DataGridTextColumn Header="수량" Binding="{Binding Count}" Width="60"/>
+                            <DataGridTextColumn Header="장착" Binding="{Binding Mounted}" Width="80"/>
+                            <DataGridTextColumn Header="마감" Binding="{Binding Ended}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+            </TabControl>
+            <GridSplitter Grid.Column="1"/>
+            <Border Grid.Column="2" Style="{StaticResource Pane}">
+                <DockPanel>
+                    <Border Style="{StaticResource Caption}"><TextBlock Style="{StaticResource CaptionText}" Text="{Binding DetailTitle}" AutomationProperties.AutomationId="DetailTitle"/></Border>
+                    <Grid>
+                        <TextBox Style="{StaticResource Code}" Text="{Binding Detail, Mode=OneWay}" BorderThickness="0" AutomationProperties.Name="본문과 Map"/>
+                        <TextBlock Style="{StaticResource Note}" Margin="8,6" IsHitTestVisible="False" Text="로그를 고르면 메시지 본문이, 표의 줄을 고르면 Lot의 단계나 Map이 나옵니다."
+                                   Visibility="{Binding Detail, Converter={StaticResource Visible}, ConverterParameter=!}"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>
