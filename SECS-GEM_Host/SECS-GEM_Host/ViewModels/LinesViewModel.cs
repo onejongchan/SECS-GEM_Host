@@ -169,7 +169,7 @@ public sealed partial class LinesViewModel : ObservableObject
             return;
         }
         Result = "";
-        await using var own = connected == null ? new LineHost(new LineProfile { Equipments = { asked } }, SecsSession.HostReply) : null;
+        await using var own = connected == null ? _line.CreateHost(new LineProfile { Equipments = { asked } }) : null;
         try
         {
             if (own != null) await own.ConnectAsync();

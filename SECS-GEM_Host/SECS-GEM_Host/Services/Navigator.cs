@@ -8,12 +8,13 @@ namespace SECS_GEM_Host.Services;
 public enum Page
 {
     Scenarios,
+    Suites,
     Jobs,
     Lines,
     Messages,
     History,
     ManualSend,
-    VidQuery,
+    IdList,
     Settings,
 }
 
@@ -21,6 +22,9 @@ public enum Page
 public sealed partial class Navigator : ObservableObject
 {
     [ObservableProperty] Page current;
+
+    /// <summary>다른 프로젝트를 연다: 지금 창에서 하던 일을 마무리하고 그 프로젝트의 창으로 바꾼다. App이 넣어 둔다.</summary>
+    public Func<string, Task> OpenProjectAsync { get; set; } = _ => Task.CompletedTask;
 }
 
 /// <summary>확인·알림 창. 뷰모델은 이 인터페이스만 안다.</summary>
@@ -36,8 +40,17 @@ public interface IDialogs
     /// <summary>저장할 파일 경로. 취소하면 null.</summary>
     string? SaveFile(string fileName, string filter);
 
+    /// <summary>열 파일 경로. folder부터 고른다. 취소하면 null.</summary>
+    string? OpenFile(string filter, string folder);
+
+    /// <summary>열 파일 경로들 (여러 개 고를 수 있다). 취소하면 빈 목록.</summary>
+    IReadOnlyList<string> OpenFiles(string filter, string folder);
+
     /// <summary>장비가 알려 준 목록에서 표에 넣을 것을 고르는 창. [넣기]를 눌렀으면 true.</summary>
     bool Choose(NameListViewModel names);
+
+    /// <summary>통신 로그에서 시나리오로 만들 메시지를 고르는 창. [만들기]를 눌렀으면 true.</summary>
+    bool Choose(LogViewModel log);
 }
 
 public sealed class Dialogs : IDialogs
@@ -61,7 +74,21 @@ public sealed class Dialogs : IDialogs
         return dialog.ShowDialog(Owner) == true ? dialog.FileName : null;
     }
 
+    public string? OpenFile(string filter, string folder)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = filter, InitialDirectory = folder };
+        return dialog.ShowDialog(Owner) == true ? dialog.FileName : null;
+    }
+
+    public IReadOnlyList<string> OpenFiles(string filter, string folder)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = filter, InitialDirectory = folder, Multiselect = true };
+        return dialog.ShowDialog(Owner) == true ? dialog.FileNames : Array.Empty<string>();
+    }
+
     public bool Choose(NameListViewModel names) => new NameListWindow(names) { Owner = Owner }.ShowDialog() == true;
+
+    public bool Choose(LogViewModel log) => new LogWindow(log) { Owner = Owner }.ShowDialog() == true;
 
     static Window Owner => Application.Current.MainWindow;
 }

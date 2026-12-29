@@ -12,20 +12,31 @@ namespace SECS_GEM_Host.Services;
 public static class SampleProject
 {
     /// <summary>없는 이름만 더한다 (고친 예제는 그대로 둔다).</summary>
-    public static int AddTo(ProjectStore store)
+    public static int AddTo(ProjectStore store) => AddGemCheck(store) + Add(store, Messages(), Scenarios()) + AddLines(store) + AddJobs(store);
+
+    /// <summary>GEM 기본 점검: 연속 실행 하나와 그 시나리오, 메시지.</summary>
+    public static int AddGemCheck(ProjectStore store)
+    {
+        int added = Add(store, GemCheck.Messages(), GemCheck.Scenarios());
+        if (store.FindSuite(GemCheck.Name) != null) return added;
+        store.SaveSuite(GemCheck.Suite());
+        return added + 1;
+    }
+
+    static int Add(ProjectStore store, IEnumerable<MessagePreset> messages, IEnumerable<Scenario> scenarios)
     {
         int added = 0;
-        foreach (var preset in Messages().Where(p => store.FindMessage(p.Name) == null))
+        foreach (var preset in messages.Where(p => store.FindMessage(p.Name) == null))
         {
             store.SaveMessage(preset);
             added++;
         }
-        foreach (var scenario in Scenarios().Where(s => store.FindScenario(s.Name) == null))
+        foreach (var scenario in scenarios.Where(s => store.FindScenario(s.Name) == null))
         {
             store.SaveScenario(scenario);
             added++;
         }
-        return added + AddLines(store) + AddJobs(store);
+        return added;
     }
 
     /// <summary>장비 구성: 두 장비(SAW, VISION)를 지나는 것과 장비가 하나인 것.</summary>
@@ -58,14 +69,12 @@ public static class SampleProject
 
     static IEnumerable<MessagePreset> Messages()
     {
-        yield return Preset("S1F13 통신 확립 요청", "E30 Establish Communications. 호스트가 보낼 때는 빈 L.", 1, 13, true, List(""));
-        yield return Preset("S1F17 온라인 요청", "ONLINE 전환 요청. ONLACK 0 = 수락, 2 = 이미 ONLINE.", 1, 17, true, null);
         yield return Preset("S2F33 리포트 모두 삭제", "리포트 목록을 비워 보내면 정의된 리포트와 이벤트 연결을 모두 지운다.", 2, 33, true,
             List("", Val(U4, "DATAID", "1"), List("리포트 목록 (비우면 전부 삭제)")));
         yield return Preset("S2F33 리포트 1 정의", "RPTID 1 = 공정 상태(SV 3), 레시피(SV 4), 챔버 온도(SV 8).", 2, 33, true,
             List("", Val(U4, "DATAID", "2"), List("리포트 목록",
                 List("리포트", Val(U4, "RPTID", "1"), List("VID 목록", Val(U4, "VID ProcessState", "3"), Val(U4, "VID PPExecName", "4"), Val(U4, "VID ChamberTemperature", "8"))))));
-        yield return Preset("S2F35 이벤트 310·315 ← 리포트 1", "공정 시작(310)·완료(315) 이벤트에 리포트 1을 붙인다.", 2, 35, true,
+        yield return Preset("S2F35 이벤트 310, 315에 리포트 1 연결", "공정 시작(310)과 완료(315) 이벤트에 리포트 1을 붙인다.", 2, 35, true,
             List("", Val(U4, "DATAID", "3"), List("연결 목록",
                 List("", Val(U4, "CEID ProcessStarted", "310"), List("RPTID 목록", Val(U4, "RPTID", "1"))),
                 List("", Val(U4, "CEID ProcessCompleted", "315"), List("RPTID 목록", Val(U4, "RPTID", "1"))))));
@@ -95,7 +104,7 @@ public static class SampleProject
         yield return new Scenario
         {
             Name = "GEM 초기화",
-            Description = "통신 확립 → 리포트 정의·이벤트 연결·보고 켜기 → ONLINE. 다른 시나리오보다 먼저 한 번 실행한다.",
+            Description = "통신 확립, 리포트 정의, 이벤트 연결, 보고 켜기, ONLINE 전환. 다른 시나리오보다 먼저 한 번 실행한다.",
             Steps =
             {
                 Send("01", "S1F13 통신 확립 요청", "02", "통신 확립 요청"),
@@ -104,7 +113,7 @@ public static class SampleProject
                 Wait("04", "S2F34", "05", "14", "DRACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
                 Send("05", "S2F33 리포트 1 정의", "06"),
                 Wait("06", "S2F34", "07", "14", "DRACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
-                Send("07", "S2F35 이벤트 310·315 ← 리포트 1", "08"),
+                Send("07", "S2F35 이벤트 310, 315에 리포트 1 연결", "08"),
                 Wait("08", "S2F36", "09", "14", "LRACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
                 Send("09", "S2F37 모든 이벤트 보고 켜기", "10"),
                 Wait("10", "S2F38", "11", "14", "ERACK 0 확인", Cond("{0}", CompareOp.Equal, "0")),
@@ -128,7 +137,7 @@ public static class SampleProject
                 Wait("05", "S6F11", "06", "09", "공정 시작 이벤트 310", Cond("{2}", CompareOp.Equal, "310")).Timeout(10).Capture(Var("Temp", "{3.1.2.3}"), Var("ProcessState", "{3.1.2.1}")),
                 If("06", "07", "10", "챔버 온도가 범위 안인가?", Cond("{Temp}", CompareOp.GreaterOrEqual, "{TempMin}"), Cond("{Temp}", CompareOp.LessOrEqual, "{TempMax}")),
                 End("07", EndResult.Pass, "온도 정상"),
-                End("08", EndResult.Fail, "응답 오류 (거절·T3 초과)"),
+                End("08", EndResult.Fail, "응답 오류 (거절, T3 초과)"),
                 End("09", EndResult.Fail, "이벤트 미수신 (리포트 연결 확인)"),
                 End("10", EndResult.Fail, "온도 범위 벗어남"),
             },
@@ -163,7 +172,7 @@ public static class SampleProject
                 Send("04", "S6F12 이벤트 확인", "05", "ACKC6 0 회신"),
                 If("05", "06", "09", "Kerf 폭이 범위 안인가? (mm)", Cond("{KerfWidth}", CompareOp.GreaterOrEqual, "{KerfMin}"), Cond("{KerfWidth}", CompareOp.LessOrEqual, "{KerfMax}")),
                 End("06", EndResult.Pass, "Kerf 정상"),
-                End("07", EndResult.Fail, "응답 오류 (T3 초과·거부)"),
+                End("07", EndResult.Fail, "응답 오류 (T3 초과, 거부)"),
                 End("08", EndResult.Fail, "이벤트 미수신 (10초)"),
                 End("09", EndResult.Fail, "Kerf 범위 초과"),
             },

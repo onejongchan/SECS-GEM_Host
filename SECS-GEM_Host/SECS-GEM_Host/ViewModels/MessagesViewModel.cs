@@ -139,7 +139,7 @@ public sealed partial class MessagesViewModel : ObservableObject
         if (Editor is not { } e || e.Check() is { } error && Fail(error)) return;
         if (e.Preset.Function % 2 == 0)
         {
-            _dialogs.Info("회신(짝수 Function) 메시지는 받은 메시지에 대한 답이라 따로 보낼 수 없습니다. 시나리오의 송신 단계에서 씁니다.");
+            _dialogs.Info("회신(짝수 Function) 메시지는 받은 메시지에 대한 답이라 따로 보낼 수 없습니다. 시나리오의 송신 단계나 자동 회신으로 씁니다.");
             return;
         }
         SecsMessage message;
@@ -171,6 +171,10 @@ public sealed partial class MessagesViewModel : ObservableObject
         };
     }
 
+    /// <summary>같은 SxFy에 자동 회신을 켠 다른 설정. 없으면 null.</summary>
+    internal string? OtherAutoReply(PresetEditorViewModel e) => _store.Messages
+        .FirstOrDefault(m => m.AutoReply && (m.Stream, m.Function) == (e.Preset.Stream, e.Preset.Function) && m.Name != e.OriginalName)?.Name;
+
     internal List<string> Usages(string name) => _store.Scenarios
         .SelectMany(s => s.Steps.Where(step => step.Kind == StepKind.Send && step.Message == name).Select(step => $"{s.Name} {step.Id}단계"))
         .ToList();
@@ -181,7 +185,7 @@ public sealed partial class MessagesViewModel : ObservableObject
         var scenario = _store.Scenarios.FirstOrDefault(s => s.Steps.Any(step => step.Kind == StepKind.Send && step.Message == (e.OriginalName ?? e.Preset.Name)));
         var values = new Dictionary<string, string>();
         foreach (var v in scenario?.Variables ?? new()) values[v.Variable.Trim()] = v.Value;
-        e.LookupSource = scenario == null ? "이 설정을 쓰는 시나리오가 없어 변수를 채우지 못합니다." : $"변수는 '{scenario.Name}'의 처음 값";
+        e.LookupSource = scenario != null ? $"변수는 '{scenario.Name}'의 처음 값" : e.AutoReply ? "" : "이 설정을 쓰는 시나리오가 없어 변수를 채우지 못합니다.";
         return name => values.TryGetValue(name, out var value) ? value : null;
     }
 
@@ -256,6 +260,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] string stream;
     [ObservableProperty] string function;
     [ObservableProperty] bool wait;
+    [ObservableProperty] bool autoReply;
     [ObservableProperty] ItemRowViewModel? selectedRow;
     [ObservableProperty] string template = "";
     [ObservableProperty] string preview = "";
@@ -274,6 +279,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         stream = preset.Stream.ToString();
         function = preset.Function.ToString();
         wait = preset.Wait;
+        autoReply = preset.AutoReply;
         Rebuild(null);
     }
 
@@ -289,15 +295,25 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     public bool HasBody => Preset.Body != null;
 
+    /// <summary>회신 메시지인지 (0이 아닌 짝수 Function).</summary>
+    public bool IsReply => Preset.Function > 0 && Preset.Function % 2 == 0;
+
     partial void OnNameChanged(string value) => Edit(() => Preset.Name = value.Trim());
 
     partial void OnDescriptionChanged(string value) => Edit(() => Preset.Description = value);
 
     partial void OnStreamChanged(string value) => Edit(() => { if (byte.TryParse(value, out var s) && s <= 127) Preset.Stream = s; });
 
-    partial void OnFunctionChanged(string value) => Edit(() => { if (byte.TryParse(value, out var f)) Preset.Function = f; });
+    partial void OnFunctionChanged(string value)
+    {
+        Edit(() => { if (byte.TryParse(value, out var f)) Preset.Function = f; });
+        OnPropertyChanged(nameof(IsReply));
+        if (!IsReply) AutoReply = false;
+    }
 
     partial void OnWaitChanged(bool value) => Edit(() => Preset.Wait = value);
+
+    partial void OnAutoReplyChanged(bool value) => Edit(() => Preset.AutoReply = value);
 
     /// <summary>저장하기 전에 검사한다. 틀리면 오류 글자.</summary>
     public string? Check()
@@ -305,6 +321,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         if (Preset.Name.Length == 0) return "이름을 넣으세요.";
         if (!byte.TryParse(Stream, out var s) || s > 127) return "Stream은 0~127입니다.";
         if (!byte.TryParse(Function, out _)) return "Function은 0~255입니다.";
+        if (AutoReply && _owner.OtherAutoReply(this) is { } other) return $"{Preset.Id} 자동 회신은 '{other}'에 켜져 있습니다. 한 메시지에 하나만 켤 수 있으니 그쪽을 먼저 끄세요.";
+        if (AutoReply && ValueNames().FirstOrDefault(name => !ScenarioText.IsPath(name)) is { } variable) return $"자동 회신에는 변수를 쓸 수 없습니다: {{{variable}}}. 받은 메시지의 항목은 {{1.2}}처럼 씁니다.";
         return Rows.FirstOrDefault(r => r.Error.Length > 0) is { } bad ? $"항목 {bad.Path} '{bad.Name}': {bad.Error}" : null;
     }
 
@@ -392,11 +410,15 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     {
         foreach (var row in Rows) row.Validate();
         Template = Preset.Id + (Preset.Body == null ? "" : Environment.NewLine + Render(Preset.Body, 0));
-        try { Preview = Preset.Build(_owner.Lookup(this)).ToString(); }
+        var (lookup, received) = (_owner.Lookup(this), AutoReply ? ValueNames().Where(ScenarioText.IsPath).Select(path => $"{{{path}}}").Distinct().ToList() : new());
+        try { Preview = received.Count > 0 ? $"받은 메시지의 항목으로 채웁니다: {string.Join(", ", received)}" : Preset.Build(lookup).ToString(); }
         catch (FormatException ex) { Preview = $"아직 채울 수 없음: {ex.Message}"; }
         var used = _owner.Usages(OriginalName ?? Preset.Name);
         Usages = used.Count == 0 ? "없음" : string.Join(Environment.NewLine, used);
     }
+
+    // 값에 쓴 {이름}들
+    IEnumerable<string> ValueNames() => Rows.SelectMany(row => ScenarioText.Names(row.Item.Value));
 
     void Edit(Action change)
     {

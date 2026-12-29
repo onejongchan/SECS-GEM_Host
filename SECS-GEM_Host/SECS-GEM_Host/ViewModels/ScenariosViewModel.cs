@@ -21,6 +21,7 @@ public sealed record PaletteItem(StepKind Value, string Text);
 public sealed partial class ScenariosViewModel : ObservableObject
 {
     readonly ProjectStore _store;
+    readonly ProjectFolders _folders;
     readonly SecsSession _session;
     readonly IDialogs _dialogs;
     readonly Navigator _navigator;
@@ -28,6 +29,7 @@ public sealed partial class ScenariosViewModel : ObservableObject
     readonly SettingsViewModel _settings;
     ScenarioRunner? _runner;
     string? _opened; // 편집하는 시나리오가 저장된 이름
+    string _logs = System.IO.Path.Combine(AppContext.BaseDirectory, "logs"); // 통신 로그를 고를 폴더: 처음에는 이 프로그램의 로그, 그다음은 마지막에 고른 곳
     bool _restoring;
 
     [ObservableProperty] Scenario? selected;
@@ -49,9 +51,10 @@ public sealed partial class ScenariosViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(StepOnceCommand), nameof(ContinueCommand))]
     bool isPaused;
 
-    public ScenariosViewModel(ProjectStore store, SecsSession session, IDialogs dialogs, Navigator navigator, MessagesViewModel messages, SettingsViewModel settings)
+    public ScenariosViewModel(ProjectStore store, ProjectFolders folders, SecsSession session, IDialogs dialogs, Navigator navigator, MessagesViewModel messages, SettingsViewModel settings)
     {
         _store = store;
+        _folders = folders;
         _session = session;
         _dialogs = dialogs;
         _navigator = navigator;
@@ -166,6 +169,45 @@ public sealed partial class ScenariosViewModel : ObservableObject
         copy.Name = UniqueName(Working.Name + " 복사");
         copy.Version = 0;
         if (Store(() => _store.SaveScenario(copy))) Restore(Items.FirstOrDefault(s => s.Name == copy.Name), open: true);
+    }
+
+    /// <summary>[가져오기]: 다른 프로젝트의 시나리오 파일을 거기서 쓰는 메시지 설정과 함께 넣는다.</summary>
+    [RelayCommand]
+    void Import()
+    {
+        if (!ConfirmLeave()) return;
+        var projects = System.IO.Path.Combine(_folders.Root, "projects");
+        var (scenarios, messages) = (new List<string>(), new List<string>());
+        foreach (var file in _dialogs.OpenFiles("시나리오 (*.json)|*.json", System.IO.Directory.Exists(projects) ? projects : _folders.Root))
+            if (!Store(() =>
+                {
+                    var added = _store.ImportScenario(file);
+                    scenarios.Add(added.Scenario.Name);
+                    messages.AddRange(added.Messages.Select(m => m.Name));
+                }, "가져오지")) break;
+        if (scenarios.Count == 0) return;
+        Restore(Items.FirstOrDefault(s => s.Name == scenarios[0]), open: true);
+        _dialogs.Info($"시나리오를 넣었습니다: {string.Join(", ", scenarios)}" + (messages.Count > 0 ? $"\n\n함께 넣은 메시지: {string.Join(", ", messages)}" : ""));
+    }
+
+    /// <summary>[로그에서]: 통신 로그에서 고른 메시지로 시나리오를 만들어 넣는다.</summary>
+    [RelayCommand]
+    async Task FromLog()
+    {
+        if (!ConfirmLeave()) return;
+        var files = _dialogs.OpenFiles("통신 로그 (*.log;*.txt)|*.log;*.txt|모든 파일 (*.*)|*.*", _logs);
+        if (files.Count == 0) return;
+        _logs = System.IO.Path.GetDirectoryName(files[0])!;
+        var log = new LogViewModel(files, _settings.Role, _session.HostReply);
+        var reading = log.ReadAsync();
+        bool chosen = _dialogs.Choose(log);
+        await reading;
+        if (!chosen || log.Made is not { } made || !Store(() => _store.AddLog(made), "만들지")) return;
+        var scenario = made.Record.Snapshot!;
+        Restore(Items.FirstOrDefault(s => s.Name == scenario.Name), open: true);
+        _dialogs.Info($"시나리오를 만들었습니다: {scenario.Name}\n\n단계 {scenario.Steps.Count}개, 메시지 설정 {made.Record.Messages.Count}개"
+            + (scenario.Variables.Count > 0 ? $", 변수 {string.Join(", ", scenario.Variables.Select(v => v.Variable))}" : "")
+            + $"\n\n로그는 실행 이력에 {made.Record.Id}로 남겼습니다. 시나리오를 실행한 뒤 실행 이력에서 로그와 비교할 수 있습니다.");
     }
 
     [RelayCommand]
@@ -381,19 +423,9 @@ public sealed partial class ScenariosViewModel : ObservableObject
     async Task StartAsync(bool stepMode)
     {
         if (Working == null || IsRunning) return;
-        if (!_session.IsStarted)
+        if (_session.Refuse(Working) is { } reason)
         {
-            _dialogs.Info("연결이 시작되지 않았습니다. 위쪽 [연결]을 누른 뒤 실행하세요.");
-            return;
-        }
-        if (Working.Role != _session.Role)
-        {
-            _dialogs.Info($"이 시나리오는 {Options.RoleText(Working.Role)} 역할인데 지금 연결은 {Options.RoleText(_session.Role)} 역할입니다.\n위쪽 역할을 바꾸고 다시 연결하세요.");
-            return;
-        }
-        if (_session.Connection.State != HsmsState.Selected && SendsFirst(Working))
-        {
-            _dialogs.Info("아직 연결되지 않았습니다. 왼쪽 아래 상태가 '연결됨 (SELECTED)'으로 바뀐 뒤 실행하세요.\n\n바뀌지 않으면 상대 프로그램이 켜져 있는지, 환경 설정의 IP와 Port가 맞는지 확인하세요.");
+            _dialogs.Info(reason);
             return;
         }
         var found = ScenarioCheck.Problems(Working, _store.FindMessage);
@@ -416,12 +448,12 @@ public sealed partial class ScenariosViewModel : ObservableObject
         });
         _runner = runner;
         IsRunning = true;
-        _session.Attach(runner);
+        _session.Running = $"시나리오 '{scenario.Name}'";
         RunRecord record;
-        try { record = await Task.Run(() => runner.RunAsync()); }
+        try { record = await _session.RunAsync(runner); }
         finally
         {
-            _session.Attach(null);
+            _session.Running = null;
             _runner = null;
             IsRunning = false;
             IsPaused = false;
@@ -430,14 +462,6 @@ public sealed partial class ScenariosViewModel : ObservableObject
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { _dialogs.Info($"실행 기록을 저장하지 못했습니다: {ex.Message}"); }
         view.Finish(record);
         if (record.ProblemStep != null) Flow.Select(record.ProblemStep);
-    }
-
-    // 첫 통신이 송신이면 연결된 뒤에만 시작할 수 있다. 수신 대기나 지연으로 시작하면 그동안 연결될 수 있다
-    static bool SendsFirst(Scenario scenario)
-    {
-        var step = scenario.Steps.FirstOrDefault();
-        for (int i = 0; i < scenario.Steps.Count && step is { Kind: StepKind.SetVariable or StepKind.If }; i++) step = scenario.Find(step.Next);
-        return step is { Kind: StepKind.Send };
     }
 
     // --- 내부 ---
@@ -552,7 +576,7 @@ public sealed partial class ScenariosViewModel : ObservableObject
         return true;
     }
 
-    bool Store(Action action)
+    bool Store(Action action, string failed = "저장하지")
     {
         try
         {
@@ -561,7 +585,7 @@ public sealed partial class ScenariosViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
         {
-            _dialogs.Info($"저장하지 못했습니다: {ex.Message}");
+            _dialogs.Info($"{failed} 못했습니다: {ex.Message}");
             return false;
         }
     }

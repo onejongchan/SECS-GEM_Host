@@ -114,7 +114,7 @@
 
         <Grid Margin="4">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="230" MinWidth="140"/>
+                <ColumnDefinition Width="312" MinWidth="140"/>
                 <ColumnDefinition Width="4"/>
                 <ColumnDefinition Width="*" MinWidth="300"/>
             </Grid.ColumnDefinitions>
@@ -126,7 +126,9 @@
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button Style="{StaticResource Tool}" Content="새로" Command="{Binding NewScenarioCommand}"/>
+                                <Button Style="{StaticResource Tool}" Content="로그에서" Command="{Binding FromLogCommand}" ToolTip="통신 로그의 메시지를 골라 시나리오와 메시지 설정을 만듭니다"/>
                                 <Button Style="{StaticResource Tool}" Content="복사" Command="{Binding DuplicateCommand}"/>
+                                <Button Style="{StaticResource Tool}" Content="가져오기" Command="{Binding ImportCommand}" ToolTip="다른 프로젝트의 시나리오 파일(scenarios 폴더의 .json)을 거기서 쓰는 메시지와 함께 넣습니다"/>
                                 <Button Style="{StaticResource Tool}" Content="삭제" Command="{Binding DeleteScenarioCommand}"/>
                             </StackPanel>
                             <TextBlock Style="{StaticResource CaptionText}" Text="시나리오"/>
@@ -140,7 +142,9 @@
                         <ListBox.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="새로" Command="{Binding NewScenarioCommand}"/>
+                                <MenuItem Header="로그에서" Command="{Binding FromLogCommand}"/>
                                 <MenuItem Header="복사" Command="{Binding DuplicateCommand}"/>
+                                <MenuItem Header="가져오기" Command="{Binding ImportCommand}"/>
                                 <MenuItem Header="삭제" InputGestureText="Delete" Command="{Binding DeleteScenarioCommand}"/>
                             </ContextMenu>
                         </ListBox.ContextMenu>

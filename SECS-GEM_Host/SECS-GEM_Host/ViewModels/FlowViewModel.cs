@@ -155,21 +155,28 @@ public sealed partial class FlowViewModel : ObservableObject
             node.Update(findMessage, Box(step.Kind, col, row), runView);
             nodes.Add(node);
         }
-        if (!nodes.SequenceEqual(Nodes))
+        // 단계가 많으면 그리는 데 오래 걸린다: 달라진 단계만 넣고 빼고, 선은 있던 것의 자리를 바꾼다
+        var keep = SelectedNode;
+        foreach (var gone in Nodes.Except(nodes).ToList()) Nodes.Remove(gone);
+        for (int i = 0; i < nodes.Count; i++)
         {
-            var keep = SelectedNode;
-            Nodes.Clear();
-            foreach (var node in nodes) Nodes.Add(node);
-            SelectedNode = nodes.Contains(keep!) ? keep : null;
+            int at = i < Nodes.Count && Nodes[i] == nodes[i] ? i : Nodes.IndexOf(nodes[i]);
+            if (at < 0) Nodes.Insert(i, nodes[i]);
+            else if (at != i) Nodes.Move(at, i);
         }
+        SelectedNode = nodes.Contains(keep!) ? keep : null;
 
-        Edges.Clear();
         _lanes.Clear();
         _runs.Clear();
+        int lines = 0;
         foreach (var step in scenario.Steps.Where(s => cells.ContainsKey(s.Id)))
             foreach (var (target, isElse) in new[] { (step.Next, false), (step.Else, true) })
                 if (target != null && cells.TryGetValue(target, out var to))
-                    Edges.Add(Edge(step, isElse, scenario.Find(target)!, cells[step.Id], to, used, runView));
+                {
+                    if (lines == Edges.Count) Edges.Add(new FlowEdgeViewModel());
+                    Route(Edges[lines++], step, isElse, scenario.Find(target)!, cells[step.Id], to, used, runView);
+                }
+        while (Edges.Count > lines) Edges.RemoveAt(lines);
         _places.Clear();
         _places.AddRange(Edges.Select(e => e.Place));
         foreach (var n in nodes) // 첫 단계 앞과 아직 잇지 않은 쪽은 짧은 선으로 둔다
@@ -247,7 +254,7 @@ public sealed partial class FlowViewModel : ObservableObject
     /// 선 하나. 성공·참은 늘 아래로, 실패·거짓은 늘 오른쪽으로 나간다 (한 모서리에서 같이 나가면 어느 쪽인지 알 수 없다).
     /// 곧장 이을 수 없으면 줄과 줄, 열과 열 사이의 통로로 돌아간다 (다른 단계 뒤로 지나가면 그 단계에 이어진 것처럼 보인다).
     /// </summary>
-    FlowEdgeViewModel Edge(ScenarioStep step, bool isElse, ScenarioStep target, (int Col, int Row) a, (int Col, int Row) b, HashSet<(int, int)> used, bool runView)
+    void Route(FlowEdgeViewModel edge, ScenarioStep step, bool isElse, ScenarioStep target, (int Col, int Row) a, (int Col, int Row) b, HashSet<(int, int)> used, bool runView)
     {
         Rect from = Box(step.Kind, a.Col, a.Row), to = Box(target.Kind, b.Col, b.Row);
         bool ColumnFree(int col, int r1, int r2) => Enumerable.Range(Math.Min(r1, r2) + 1, Math.Max(0, Math.Abs(r2 - r1) - 1)).All(r => !used.Contains((col, r)));
@@ -305,12 +312,10 @@ public sealed partial class FlowViewModel : ObservableObject
                 points = new[] { new Point(from.Right, midA), new Point(lane, midA), new Point(lane, above), new Point(centerB, above), new Point(centerB, to.Top) };
             }
         }
-        string text = step.Kind == StepKind.If ? (isElse ? "거짓" : "참") : isElse ? "실패" : "";
-        Point label = isElse ? new(from.Right + 8, midA - 18) : new(centerA - 20, from.Bottom + 5);
-        return new FlowEdgeViewModel(new FlowPlace(step, isElse, points), text, label.X, label.Y)
-        {
-            State = runView ? EdgeState.Dimmed : EdgeState.Normal,
-        };
+        edge.Place = new FlowPlace(step, isElse, points);
+        edge.Label = step.Kind == StepKind.If ? (isElse ? "거짓" : "참") : isElse ? "실패" : "";
+        (edge.LabelX, edge.LabelY) = isElse ? (from.Right + 8, midA - 18) : (centerA - 20, from.Bottom + 5);
+        edge.State = runView ? EdgeState.Dimmed : EdgeState.Normal;
     }
 
     // 여러 선이 한 통로로 모인 곳이면 가까운 단계에서 나온 선
@@ -436,24 +441,12 @@ public sealed partial class FlowNodeViewModel : ObservableObject
 public sealed partial class FlowEdgeViewModel : ObservableObject
 {
     [ObservableProperty] EdgeState state;
-
-    public FlowEdgeViewModel(FlowPlace place, string label, double labelX, double labelY)
-    {
-        Place = place;
-        Label = label;
-        LabelX = labelX;
-        LabelY = labelY;
-    }
-
-    public FlowPlace Place { get; }
+    [ObservableProperty] FlowPlace place = new(null, false);
+    [ObservableProperty] string label = "";
+    [ObservableProperty] double labelX;
+    [ObservableProperty] double labelY;
 
     public string From => Place.From!.Id;
 
     public bool IsElse => Place.IsElse;
-
-    public string Label { get; }
-
-    public double LabelX { get; }
-
-    public double LabelY { get; }
 }

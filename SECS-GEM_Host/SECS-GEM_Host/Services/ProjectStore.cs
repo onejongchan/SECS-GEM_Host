@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using log4net;
 using SecsGem;
 using SecsGem.Simulation.Lots;
@@ -9,6 +10,7 @@ namespace SECS_GEM_Host.Services;
 
 /// <summary>
 /// 프로젝트 폴더에 저장한다: messages\*.json (메시지 설정), scenarios\*.json (시나리오), runs\RUN-###.json (실행 이력), settings.json (연결 설정),
+/// suites\*.json (연속 실행), suiteruns\SUITERUN-###.json (연속 실행 결과),
 /// lines\*.json (장비 구성), jobs\*.json (Job), jobruns\JOBRUN-###.json (Job 결과, 통신 로그는 jobruns\log). 장비 구성과 Job은 SECS-GEM_Client도 읽는다.
 /// 설정·시나리오를 하나씩 파일로 두어, 같은 폴더를 쓰는 다른 Host 창이 저장해도 서로의 다른 설정을 덮어쓰지 않는다.
 /// UI 스레드에서만 쓴다. 돌려주는 객체는 저장된 것이므로 고치려면 복사해서 고친 뒤 Save로 저장한다.
@@ -18,33 +20,29 @@ public sealed class ProjectStore
     static readonly ILog Log = LogManager.GetLogger(typeof(ProjectStore));
     readonly Folder<MessagePreset> _messages;
     readonly Folder<Scenario> _scenarios;
+    readonly Folder<Suite> _suites;
     readonly Folder<LineProfile> _lines;
     readonly Folder<Job> _jobs;
-    readonly List<RunRecord> _runs = new();
-    readonly List<JobRecord> _jobRuns = new();
+    readonly List<RunRecord> _runs;
+    readonly List<SuiteRecord> _suiteRuns;
+    readonly List<JobRecord> _jobRuns;
 
-    public ProjectStore(string root)
+    public ProjectStore(string root, string name)
     {
         Root = Path.GetFullPath(root);
+        Name = name;
         bool fresh = !Directory.Exists(Path.Combine(Root, "messages")) && !Directory.Exists(Path.Combine(Root, "scenarios"));
-        bool noLines = !Directory.Exists(Path.Combine(Root, "lines")), noJobs = !Directory.Exists(Path.Combine(Root, "jobs")); // 이 화면들이 생기기 전의 프로젝트
+        bool noLines = !Directory.Exists(Path.Combine(Root, "lines")), noJobs = !Directory.Exists(Path.Combine(Root, "jobs")), noSuites = !Directory.Exists(Path.Combine(Root, "suites")); // 이 화면들이 생기기 전의 프로젝트
         _messages = new Folder<MessagePreset>(this, Path.Combine(Root, "messages"), m => m.Name);
         _scenarios = new Folder<Scenario>(this, Path.Combine(Root, "scenarios"), s => s.Name);
-        RunsFolder = Path.Combine(Root, "runs");
-        Directory.CreateDirectory(RunsFolder);
-        foreach (var file in Directory.EnumerateFiles(RunsFolder, "RUN-*.json"))
-            if (Read<RunRecord>(file) is { } run) _runs.Add(run);
-        _runs.Sort((a, b) => b.Started.CompareTo(a.Started));
+        _runs = ReadRuns<RunRecord>(RunsFolder, "RUN-", run => run.Started);
+        _suites = new Folder<Suite>(this, Path.Combine(Root, "suites"), s => s.Name);
+        _suiteRuns = ReadRuns<SuiteRecord>(SuiteRunsFolder, "SUITERUN-", run => run.Started);
         _lines = new Folder<LineProfile>(this, Path.Combine(Root, "lines"), l => l.Name);
         _jobs = new Folder<Job>(this, Path.Combine(Root, "jobs"), j => j.Name);
         Directory.CreateDirectory(JobLogsFolder);
-        foreach (var file in Directory.EnumerateFiles(JobRunsFolder, "JOBRUN-*.json"))
-            if (Read<JobRecord>(file) is { } run)
-            {
-                if (run.Line.Equipments.Count == 0) run.Line = LineTemplates.SawVision(); // 2026-12-25까지의 결과: 장비가 SAW와 VISION뿐이라 구성을 남기지 않았다
-                _jobRuns.Add(run);
-            }
-        _jobRuns.Sort((a, b) => b.Started.CompareTo(a.Started));
+        _jobRuns = ReadRuns<JobRecord>(JobRunsFolder, "JOBRUN-", run => run.Started);
+        foreach (var run in _jobRuns.Where(run => run.Line.Equipments.Count == 0)) run.Line = LineTemplates.SawVision(); // 2026-12-25까지의 결과: 장비가 SAW와 VISION뿐이라 구성을 남기지 않았다
         Settings = File.Exists(SettingsFile) ? Read<AppSettings>(SettingsFile) ?? new AppSettings() : new AppSettings();
         if (noLines)
         {
@@ -52,12 +50,17 @@ public sealed class ProjectStore
             foreach (var job in Jobs.Where(j => j.Line.Length == 0).ToList()) SetLine(job, LineTemplates.SawVision().Name); // 구성을 고를 수 없던 때의 Job
         }
         if (fresh) SampleProject.AddTo(this);
-        else if (noJobs) SampleProject.AddJobs(this);
+        else
+        {
+            if (noJobs) SampleProject.AddJobs(this);
+            if (noSuites) SampleProject.AddGemCheck(this);
+        }
     }
 
     public string Root { get; }
 
-    public string RunsFolder { get; }
+    /// <summary>프로젝트 이름 (ProjectFolders).</summary>
+    public string Name { get; }
 
     /// <summary>읽지 못한 파일 (파일은 그대로 둔다).</summary>
     public List<string> Problems { get; } = new();
@@ -68,6 +71,8 @@ public sealed class ProjectStore
 
     public event Action? ScenariosChanged;
 
+    public event Action? SuitesChanged;
+
     public event Action? RunsChanged;
 
     public event Action? LinesChanged;
@@ -76,6 +81,9 @@ public sealed class ProjectStore
 
     /// <summary>메시지 설정 이름이 바뀌었다 (이전 이름, 새 이름). 저장된 시나리오는 이미 바꿨다 — 편집 중인 사본만 따라 바꾸면 된다.</summary>
     public event Action<string, string>? MessageRenamed;
+
+    /// <summary>시나리오 이름이 바뀌었다 (이전 이름, 새 이름). 저장된 연속 실행은 이미 바꿨다.</summary>
+    public event Action<string, string>? ScenarioRenamed;
 
     /// <summary>장비 구성 이름이 바뀌었다 (이전 이름, 새 이름). 저장된 Job은 이미 바꿨다.</summary>
     public event Action<string, string>? LineRenamed;
@@ -87,6 +95,12 @@ public sealed class ProjectStore
     /// <summary>최근 실행이 앞.</summary>
     public IReadOnlyList<RunRecord> Runs => _runs;
 
+    /// <summary>연속 실행.</summary>
+    public IReadOnlyList<Suite> Suites => _suites.Items;
+
+    /// <summary>최근 결과가 앞.</summary>
+    public IReadOnlyList<SuiteRecord> SuiteRuns => _suiteRuns;
+
     /// <summary>장비 구성.</summary>
     public IReadOnlyList<LineProfile> Lines => _lines.Items;
 
@@ -97,6 +111,10 @@ public sealed class ProjectStore
 
     string SettingsFile => Path.Combine(Root, "settings.json");
 
+    string RunsFolder => Path.Combine(Root, "runs");
+
+    string SuiteRunsFolder => Path.Combine(Root, "suiteruns");
+
     string JobRunsFolder => Path.Combine(Root, "jobruns");
 
     string JobLogsFolder => Path.Combine(JobRunsFolder, "log");
@@ -104,6 +122,8 @@ public sealed class ProjectStore
     public MessagePreset? FindMessage(string name) => _messages.Find(name);
 
     public Scenario? FindScenario(string name) => _scenarios.Find(name);
+
+    public Suite? FindSuite(string name) => _suites.Find(name);
 
     public LineProfile? FindLine(string name) => _lines.Find(name);
 
@@ -131,11 +151,21 @@ public sealed class ProjectStore
         MessagesChanged?.Invoke();
     }
 
-    /// <summary>버전을 올려 저장한다. 이름이 겹치면 InvalidOperationException.</summary>
+    /// <summary>버전을 올려 저장한다. 이름을 바꾸면 그 시나리오가 든 연속 실행도 새 이름으로 바꾼다. 이름이 겹치면 InvalidOperationException.</summary>
     public void SaveScenario(Scenario scenario, string? oldName = null)
     {
         scenario.Version = Math.Max(scenario.Version, FindScenario(oldName ?? scenario.Name)?.Version ?? 0) + 1;
         _scenarios.Save(scenario, oldName);
+        if (oldName != null && oldName != scenario.Name)
+        {
+            foreach (var suite in Suites.Where(s => s.Items.Any(item => item.Scenario == oldName)).ToList())
+            {
+                var renamed = ScenarioJson.Clone(suite);
+                foreach (var item in renamed.Items.Where(item => item.Scenario == oldName)) item.Scenario = scenario.Name;
+                SaveSuite(renamed, suite.Name);
+            }
+            ScenarioRenamed?.Invoke(oldName, scenario.Name);
+        }
         ScenariosChanged?.Invoke();
     }
 
@@ -155,6 +185,61 @@ public sealed class ProjectStore
         });
         _runs.Insert(0, run);
         RunsChanged?.Invoke();
+    }
+
+    /// <summary>다른 프로젝트의 시나리오 파일을, 그 옆 messages 폴더에 있는 메시지 설정과 함께 넣는다. 시나리오가 아니면 InvalidOperationException.</summary>
+    public (Scenario Scenario, IReadOnlyList<MessagePreset> Messages) ImportScenario(string file)
+    {
+        Scenario scenario;
+        try { scenario = ScenarioJson.Deserialize<Scenario>(File.ReadAllText(file)); }
+        catch (JsonException ex) { throw new InvalidOperationException($"{Path.GetFileName(file)}을(를) 읽지 못했습니다. {ex.Message}"); }
+        if (scenario.Name.Length == 0 || scenario.Steps.Count == 0) throw new InvalidOperationException($"{Path.GetFileName(file)}은(는) 시나리오 파일이 아닙니다. 프로젝트 폴더의 scenarios 안에서 고르세요.");
+        var folder = Path.Combine(Path.GetDirectoryName(file)!, "..", "messages");
+        var theirs = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.json").Select(Read<MessagePreset>).OfType<MessagePreset>().ToList() : new();
+        return AddScenario(scenario, theirs);
+    }
+
+    /// <summary>통신 로그로 만든 시나리오를 메시지 설정과 함께 넣고, 로그는 그 시나리오의 첫 실행 이력으로 남긴다 (<see cref="LogScenario.Record"/>).</summary>
+    public (Scenario Scenario, IReadOnlyList<MessagePreset> Messages) AddLog(LogScenario made)
+    {
+        var added = AddScenario(made.Scenario, made.Messages);
+        var snapshot = added.Scenario.Clone();
+        (made.Record.Scenario, made.Record.ScenarioVersion, made.Record.Snapshot) = (snapshot.Name, snapshot.Version, snapshot);
+        made.Record.Messages = snapshot.Steps.Select(step => FindMessage(step.Message)).OfType<MessagePreset>().Distinct().ToList();
+        SaveRun(made.Record);
+        return added;
+    }
+
+    (Scenario Scenario, IReadOnlyList<MessagePreset> Messages) AddScenario(Scenario scenario, IReadOnlyCollection<MessagePreset> theirs)
+    {
+        var added = ScenarioImport.Fit(scenario, theirs, Scenarios, Messages);
+        foreach (var message in added.Messages) SaveMessage(message);
+        SaveScenario(added.Scenario);
+        return added;
+    }
+
+    /// <summary>이름이 겹치면 InvalidOperationException.</summary>
+    public void SaveSuite(Suite suite, string? oldName = null)
+    {
+        _suites.Save(suite, oldName);
+        SuitesChanged?.Invoke();
+    }
+
+    public void DeleteSuite(string name)
+    {
+        _suites.Delete(name);
+        SuitesChanged?.Invoke();
+    }
+
+    /// <summary>다음 번호(SUITERUN-###)를 붙여 저장한다.</summary>
+    public void SaveSuiteRun(SuiteRecord run)
+    {
+        WriteNext(SuiteRunsFolder, "SUITERUN-", id =>
+        {
+            run.Id = id;
+            return ScenarioJson.Serialize(run);
+        });
+        _suiteRuns.Insert(0, run);
     }
 
     public void SaveSettings() => Write(SettingsFile, ScenarioJson.Serialize(Settings));
@@ -252,12 +337,20 @@ public sealed class ProjectStore
         File.Move(temp, file, overwrite: true);
     }
 
+    // 번호를 붙인 결과 파일들. 최근 것이 앞
+    // shortcut: 시작할 때 모두 읽는다 (1,500개에 약 0.4초), 결과가 만 개를 넘어 시작이 느려지면 고를 때 읽는다
+    List<T> ReadRuns<T>(string folder, string prefix, Func<T, DateTime> started) where T : class
+    {
+        Directory.CreateDirectory(folder);
+        return Directory.EnumerateFiles(folder, prefix + "*.json").AsParallel().Select(Read<T>).OfType<T>().OrderByDescending(started).ToList();
+    }
+
     T? Read<T>(string file) where T : class
     {
         try { return ScenarioJson.Deserialize<T>(File.ReadAllText(file)); }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            Problems.Add($"{Path.GetRelativePath(Root, file)}: {ex.Message}");
+            lock (Problems) Problems.Add($"{Path.GetRelativePath(Root, file)}: {ex.Message}");
             Log.Warn($"읽지 못한 파일 {file}: {ex.Message}");
             return null;
         }
@@ -358,4 +451,23 @@ public sealed class AppSettings
 
     /// <summary>T3 회신 대기 시간(초).</summary>
     public double T3 { get; set; } = 45;
+
+    /// <summary>T5 다시 접속하기까지의 간격(초).</summary>
+    public double T5 { get; set; } = 10;
+
+    /// <summary>T6 제어 메시지(Select, Linktest)의 응답 대기 시간(초).</summary>
+    public double T6 { get; set; } = 5;
+
+    /// <summary>T7 접속한 뒤 Select를 기다리는 시간(초).</summary>
+    public double T7 { get; set; } = 10;
+
+    /// <summary>T8 한 메시지의 바이트 사이 최대 간격(초).</summary>
+    public double T8 { get; set; } = 5;
+
+    /// <summary>Linktest를 보내는 주기(초). 0이면 보내지 않는다.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)] // 0도 적어 둔다: 빼면 읽을 때 60이 된다
+    public double Linktest { get; set; } = 60;
+
+    /// <summary>장비의 목록과 비교하는 기준 목록 파일. 프로젝트 폴더 안이면 그 폴더부터의 경로, 없으면 빈 글자.</summary>
+    public string ReferenceList { get; set; } = "";
 }

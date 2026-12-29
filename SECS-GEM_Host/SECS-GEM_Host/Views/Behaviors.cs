@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Xaml.Behaviors;
 
@@ -45,6 +46,20 @@ public sealed class UndoKeysBehavior : Behavior<UIElement>
     }
 }
 
+/// <summary>고른 줄이 보이게 내려간다. 줄을 화면이 고르는 표에 쓴다 (실행 중인 줄, 새로 넣은 줄).</summary>
+public sealed class ShowSelectedBehavior : Behavior<DataGrid>
+{
+    protected override void OnAttached() => AssociatedObject.SelectionChanged += Show;
+
+    protected override void OnDetaching() => AssociatedObject.SelectionChanged -= Show;
+
+    // 칸 안의 콤보 상자가 고른 것도 이 이벤트로 온다
+    internal static void Show(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.OriginalSource is DataGrid { SelectedItem: { } row } grid) grid.ScrollIntoView(row);
+    }
+}
+
 /// <summary>칸마다 입력 상자를 둔 표. 다른 표나 화면에서 고른 줄도 보이게 한다.</summary>
 public sealed class EditRowsBehavior : Behavior<DataGrid>
 {
@@ -52,14 +67,14 @@ public sealed class EditRowsBehavior : Behavior<DataGrid>
     {
         AssociatedObject.LoadingRow += OnLoadingRow;
         AssociatedObject.UnloadingRow += OnUnloadingRow;
-        AssociatedObject.SelectionChanged += Show;
+        AssociatedObject.SelectionChanged += ShowSelectedBehavior.Show;
     }
 
     protected override void OnDetaching()
     {
         AssociatedObject.LoadingRow -= OnLoadingRow;
         AssociatedObject.UnloadingRow -= OnUnloadingRow;
-        AssociatedObject.SelectionChanged -= Show;
+        AssociatedObject.SelectionChanged -= ShowSelectedBehavior.Show;
     }
 
     // 표가 아니라 줄에서 받는다: Enter는 표가 먼저 처리한다
@@ -75,12 +90,6 @@ public sealed class EditRowsBehavior : Behavior<DataGrid>
         e.Row.PreviewGotKeyboardFocus -= Select;
         e.Row.PreviewKeyDown -= Commit;
         e.Row.KeyDown -= Next;
-    }
-
-    // 칸 안의 콤보 상자가 고른 것도 이 이벤트로 온다
-    static void Show(object sender, SelectionChangedEventArgs e)
-    {
-        if (e.OriginalSource is DataGrid { SelectedItem: { } row } grid) grid.ScrollIntoView(row);
     }
 
     // 글을 치는 줄이 고른 줄이다: [아래에 추가]와 [항목 삭제]가 그 줄에 한다
@@ -99,6 +108,50 @@ public sealed class EditRowsBehavior : Behavior<DataGrid>
         if (e.Key != Key.Enter || e.OriginalSource is not UIElement box) return;
         e.Handled = true;
         box.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down));
+    }
+}
+
+/// <summary>
+/// 줄마다 체크 상자가 있는 표: 여러 줄을 고르고 그중 한 줄의 체크 상자를 누르거나 스페이스를 치면 고른 줄을 함께 바꾼다 (Windows의 목록과 같다).
+/// Command에는 고른 줄들을 누른 줄부터 준다. 마우스는 표보다 먼저 받는다: 표는 체크 상자를 눌러도 선택을 그 줄 하나로 줄인다.
+/// </summary>
+public sealed class CheckRowsBehavior : Behavior<DataGrid>
+{
+    public static readonly DependencyProperty CommandProperty = DependencyProperty.Register(nameof(Command), typeof(ICommand), typeof(CheckRowsBehavior));
+
+    public ICommand? Command { get => (ICommand?)GetValue(CommandProperty); set => SetValue(CommandProperty, value); }
+
+    protected override void OnAttached()
+    {
+        AssociatedObject.PreviewMouseLeftButtonDown += OnMouse;
+        AssociatedObject.PreviewKeyDown += OnKey;
+    }
+
+    protected override void OnDetaching()
+    {
+        AssociatedObject.PreviewMouseLeftButtonDown -= OnMouse;
+        AssociatedObject.PreviewKeyDown -= OnKey;
+    }
+
+    void OnMouse(object sender, MouseButtonEventArgs e)
+    {
+        var at = e.OriginalSource as Visual;
+        while (at is not (null or CheckBox or DataGridRow)) at = VisualTreeHelper.GetParent(at) as Visual;
+        if (at is CheckBox { DataContext: var row } && AssociatedObject.SelectedItems.Count > 1 && AssociatedObject.SelectedItems.Contains(row)) Check(row, e);
+    }
+
+    void OnKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space && ItemsControl.ContainerFromElement(AssociatedObject, (DependencyObject)e.OriginalSource) is DataGridRow { Item: var row }) Check(row, e);
+        // 표는 고른 칸마다 UI 자동화에 알린다: 5만 줄을 모두 고르면 20초 넘게 멈춘다. 그만큼을 한꺼번에 바꾸는 일은 머리글의 체크 상자로 한다
+        if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && AssociatedObject.Items.Count > 2000) e.Handled = true;
+    }
+
+    void Check(object row, RoutedEventArgs e)
+    {
+        var others = AssociatedObject.SelectedItems.Contains(row) ? AssociatedObject.SelectedItems.Cast<object>().Where(other => other != row) : Enumerable.Empty<object>();
+        Command?.Execute(others.Prepend(row).ToList());
+        e.Handled = true;
     }
 }
 

@@ -72,7 +72,12 @@
                             </Style>
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
-                            <DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"/></DataTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="자동 회신" Foreground="{StaticResource MutedBrush}" Margin="8,0,0,0" Visibility="{Binding AutoReply, Converter={StaticResource Visible}}"/>
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"/>
+                                </DockPanel>
+                            </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </DockPanel>
@@ -109,6 +114,8 @@
                                     <TextBlock Text="F" VerticalAlignment="Center"/>
                                     <TextBox Width="40" Margin="4,0,14,0" Text="{Binding Function, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Function"/>
                                     <CheckBox Content="W" IsChecked="{Binding Wait}" ToolTip="회신을 요청합니다"/>
+                                    <CheckBox Content="자동 회신" Margin="24,0,0,0" IsChecked="{Binding AutoReply}" Visibility="{Binding IsReply, Converter={StaticResource Visible}}"
+                                              ToolTip="상대의 메시지에 시나리오가 직접 회신하지 않을 때 표준 회신 대신 이 설정으로 답합니다. 값에 {1.2}를 쓰면 받은 메시지의 그 항목이 들어갑니다"/>
                                 </StackPanel>
                             </DockPanel>
                             <DockPanel Style="{StaticResource Field}">

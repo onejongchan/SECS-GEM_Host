@@ -87,6 +87,7 @@ public static class Options
         RunOutcome.Passed => "PASS",
         RunOutcome.Failed => "FAIL",
         RunOutcome.Stopped => "중지",
+        RunOutcome.Logged => "로그",
         _ => "실행 중",
     };
 

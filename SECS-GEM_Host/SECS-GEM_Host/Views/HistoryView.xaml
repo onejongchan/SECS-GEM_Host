@@ -71,7 +71,7 @@
                             <TextBlock DockPanel.Dock="Right" Text="기준" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         </DockPanel>
                     </Border>
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding Conclusion}" TextWrapping="Wrap" Margin="8,7" LineHeight="18" AutomationProperties.AutomationId="Conclusion"/>
+                    <TextBlock x:Name="conclusion" DockPanel.Dock="Top" Text="{Binding Conclusion}" TextWrapping="Wrap" Margin="8,7" LineHeight="18" AutomationProperties.AutomationId="Conclusion"/>
                     <DataGrid ItemsSource="{Binding Rows}" BorderThickness="0,1,0,0" BorderBrush="{StaticResource LineBrush}" CanUserSortColumns="False" AutomationProperties.Name="비교 표">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow">
@@ -84,8 +84,8 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="구분" Binding="{Binding Section}" Width="54"/>
-                            <DataGridTextColumn Header="항목" Binding="{Binding Item}" Width="170" ElementStyle="{StaticResource LongText}"/>
-                            <DataGridTextColumn Binding="{Binding Baseline}" Width="*" ElementStyle="{StaticResource LongText}">
+                            <DataGridTextColumn Header="항목" Binding="{Binding Item}" Width="190" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTextColumn Binding="{Binding Baseline}" Width="*" ElementStyle="{StaticResource LongText}" Visibility="{Binding DataContext.Baseline, Source={x:Reference conclusion}, Converter={StaticResource Visible}}">
                                 <DataGridTextColumn.Header>
                                     <TextBlock Text="{Binding DataContext.BaselineHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                                 </DataGridTextColumn.Header>
@@ -95,7 +95,7 @@
                                     <TextBlock Text="{Binding DataContext.SelectedHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="차이" Binding="{Binding Diff}" Width="80"/>
+                            <DataGridTextColumn Header="차이" Binding="{Binding Diff}" Width="80" Visibility="{Binding DataContext.Baseline, Source={x:Reference conclusion}, Converter={StaticResource Visible}}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

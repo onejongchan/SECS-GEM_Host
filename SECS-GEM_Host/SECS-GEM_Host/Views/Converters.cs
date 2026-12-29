@@ -54,7 +54,7 @@ public abstract class OneWayConverter<T> : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>실행 결과의 글자: PASS, FAIL, 중지, 실행 중.</summary>
+/// <summary>실행 결과의 글자: PASS, FAIL, 중지, 로그, 실행 중.</summary>
 public sealed class OutcomeTextConverter : OneWayConverter<RunOutcome>
 {
     protected override object Convert(RunOutcome outcome) => Options.OutcomeText(outcome);
@@ -66,7 +66,7 @@ public sealed class LotStateTextConverter : OneWayConverter<LotState>
     protected override object Convert(LotState state) => Options.LotStateText(state);
 }
 
-/// <summary>결과의 색: 성공·참이면 Passed, 실패·거짓이면 Failed. 중지와 실행 중은 따로 정하지 않으면 검정.</summary>
+/// <summary>결과의 색: 성공·참이면 Passed, 실패·거짓이면 Failed. 중지(로그에서 옮긴 기록도 같다)와 실행 중은 따로 정하지 않으면 검정.</summary>
 public sealed class OutcomeBrushConverter : OneWayConverter<object>
 {
     public Brush? Passed { get; set; }
@@ -81,7 +81,7 @@ public sealed class OutcomeBrushConverter : OneWayConverter<object>
     {
         true or RunOutcome.Passed or StepOutcome.Passed => Passed,
         false or RunOutcome.Failed or StepOutcome.Failed or StepOutcome.Branched => Failed,
-        RunOutcome.Stopped => Stopped,
+        RunOutcome.Stopped or RunOutcome.Logged => Stopped,
         _ => Running,
     };
 }

@@ -1,0 +1,253 @@
+<UserControl x:Class="SECS_GEM_Host.Views.SuitesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+             xmlns:i="http://schemas.microsoft.com/xaml/behaviors">
+    <!-- DataContext: SuitesViewModel. 왼쪽은 연속 실행 목록과 지난 결과, 오른쪽은 편집과 고른 결과의 표 -->
+    <UserControl.Resources>
+        <!-- 결과 글자 (SuiteRecord, SuiteRow의 Outcome) -->
+        <DataTemplate x:Key="Outcome">
+            <TextBlock Text="{Binding Outcome, Converter={StaticResource OutcomeText}}" Foreground="{Binding Outcome, Converter={StaticResource OutcomeBrush}}" FontWeight="Bold" Margin="2,0"/>
+        </DataTemplate>
+    </UserControl.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource Tool}" Content="저장" Command="{Binding SaveCommand}" IsEnabled="{Binding Edit.IsDirty, FallbackValue=False}" ToolTip="Ctrl+S"/>
+                <Button Style="{StaticResource Tool}" Content="되돌리기" Command="{Binding RevertCommand}" IsEnabled="{Binding Edit.IsDirty, FallbackValue=False}" ToolTip="마지막으로 저장한 상태로"/>
+                <Rectangle Style="{StaticResource ToolLine}"/>
+                <Button Style="{StaticResource Tool}" Tag="{StaticResource RunIcon}" Content="시작" Command="{Binding StartCommand}" ToolTip="저장하고, 시나리오를 위에서부터 차례로 실행합니다. 단계의 멈춤 표시는 지나칩니다"/>
+                <Button Style="{StaticResource Tool}" Tag="{StaticResource StopIcon}" Content="중지" Command="{Binding StopCommand}"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Margin="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="230" MinWidth="140"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*" MinWidth="400"/>
+            </Grid.ColumnDefinitions>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="60"/>
+                    <RowDefinition Height="4"/>
+                    <RowDefinition Height="2*" MinHeight="60"/>
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource Pane}">
+                    <DockPanel>
+                        <Border Style="{StaticResource Caption}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Style="{StaticResource Tool}" Content="새로" Command="{Binding NewCommand}"/>
+                                    <Button Style="{StaticResource Tool}" Content="복사" Command="{Binding DuplicateCommand}"/>
+                                    <Button Style="{StaticResource Tool}" Content="삭제" Command="{Binding DeleteCommand}"/>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource CaptionText}" Text="연속 실행"/>
+                            </DockPanel>
+                        </Border>
+                        <ListBox ItemsSource="{Binding Suites}" SelectedItem="{Binding Selected}" BorderThickness="0" AutomationProperties.Name="연속 실행 목록"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.InputBindings>
+                                <KeyBinding Key="Delete" Command="{Binding DeleteCommand}"/>
+                            </ListBox.InputBindings>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+                <GridSplitter Grid.Row="1"/>
+                <Border Grid.Row="2" Style="{StaticResource Pane}">
+                    <DockPanel>
+                        <Border Style="{StaticResource Caption}"><TextBlock Style="{StaticResource CaptionText}" Text="결과"/></Border>
+                        <DataGrid ItemsSource="{Binding Records}" SelectedItem="{Binding SelectedRecord}" CanUserSortColumns="False" AutomationProperties.Name="연속 실행 결과">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Setter Property="ToolTip" Value="{Binding Summary}"/>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="시작" Binding="{Binding Started, StringFormat=MM-dd HH:mm}" Width="88"/>
+                                <DataGridTextColumn Header="연속 실행" Binding="{Binding Suite}" Width="*" ElementStyle="{StaticResource LongText}"/>
+                                <DataGridTemplateColumn Header="결과" Width="56" CellTemplate="{StaticResource Outcome}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+            <GridSplitter Grid.Column="1"/>
+
+            <DockPanel Grid.Column="2">
+                <!-- 시작하기 전에 고칠 것 -->
+                <Border DockPanel.Dock="Top" Background="{StaticResource HoldFillBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4,2,4" Margin="0,0,0,4"
+                        Visibility="{Binding Problems, Converter={StaticResource Visible}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="닫기" Command="{Binding CloseProblemsCommand}" VerticalAlignment="Top"/>
+                        <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+                            <TextBlock Text="{Binding Problems}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.AutomationId="SuiteProblems"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" MinHeight="160"/>
+                        <RowDefinition Height="4"/>
+                        <RowDefinition Height="*" MinHeight="80"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 편집 -->
+                    <Grid DataContext="{Binding Edit}" Visibility="{Binding Converter={StaticResource Visible}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="250"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="330" MinWidth="180"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Pane}">
+                            <DockPanel>
+                                <Border Style="{StaticResource Caption}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource CaptionText}" Text="{Binding Name}" AutomationProperties.AutomationId="SuiteName"/>
+                                        <TextBlock Style="{StaticResource CaptionText}" Text=" *" ToolTip="저장하지 않은 변경이 있습니다" Visibility="{Binding IsDirty, Converter={StaticResource Visible}}"/>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel DockPanel.Dock="Top" Margin="10,8">
+                                    <DockPanel Style="{StaticResource Field}">
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="이름"/>
+                                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="연속 실행 이름"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource Field}">
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="설명"/>
+                                        <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="연속 실행 설명"/>
+                                    </DockPanel>
+                                    <DockPanel Style="{StaticResource Field}">
+                                        <TextBlock Style="{StaticResource FieldLabel}" Text="반복"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBox Width="50" Text="{Binding Repeat, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="반복" ToolTip="처음부터 끝까지를 이만큼 되풀이합니다"/>
+                                            <TextBlock Text="번, 시나리오 사이에" VerticalAlignment="Center" Margin="4,0,6,0"/>
+                                            <TextBox Width="50" Text="{Binding Interval, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="쉬는 시간" ToolTip="장비가 앞의 공정을 마칠 틈이 필요할 때 씁니다"/>
+                                            <TextBlock Text="초 쉼" VerticalAlignment="Center" Margin="4,0,24,0"/>
+                                            <CheckBox Content="FAIL이면 멈춤" IsChecked="{Binding StopOnFailure}" ToolTip="끄면 나머지 시나리오를 계속 실행합니다"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </StackPanel>
+                                <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}" BorderThickness="0,1" Padding="8,1,2,1">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource CaptionText}" Text="실행 순서" Margin="0,0,10,0"/>
+                                        <Button Style="{StaticResource Tool}" Content="위로" Command="{Binding MoveUpCommand}"/>
+                                        <Button Style="{StaticResource Tool}" Content="아래로" Command="{Binding MoveDownCommand}"/>
+                                        <Rectangle Style="{StaticResource ToolLine}"/>
+                                        <Button Style="{StaticResource Tool}" Content="복사" AutomationProperties.Name="줄 복사" Command="{Binding CopyCommand}" ToolTip="같은 시나리오를 값만 바꿔 한 번 더 넣을 때 씁니다"/>
+                                        <Button Style="{StaticResource Tool}" Content="빼기" Command="{Binding RemoveCommand}" ToolTip="Delete"/>
+                                    </StackPanel>
+                                </Border>
+                                <DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" CanUserSortColumns="False" AutomationProperties.Name="실행 순서">
+                                    <i:Interaction.Behaviors>
+                                        <v:ShowSelectedBehavior/>
+                                    </i:Interaction.Behaviors>
+                                    <DataGrid.InputBindings>
+                                        <KeyBinding Key="Delete" Command="{Binding RemoveCommand}"/>
+                                    </DataGrid.InputBindings>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="순서" Binding="{Binding Number}" Width="44"/>
+                                        <DataGridTextColumn Header="시나리오" Binding="{Binding Scenario}" Width="*" MinWidth="120" ElementStyle="{StaticResource LongText}"/>
+                                        <DataGridTextColumn Header="바꿔 쓰는 값" Binding="{Binding InputsText}" Width="*" MinWidth="80" ElementStyle="{StaticResource LongText}"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                        </Border>
+                        <GridSplitter Grid.Column="1"/>
+                        <Grid Grid.Column="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" MinHeight="60"/>
+                                <RowDefinition Height="4"/>
+                                <RowDefinition Height="*" MinHeight="60"/>
+                            </Grid.RowDefinitions>
+                            <Border Style="{StaticResource Pane}">
+                                <DockPanel>
+                                    <Border Style="{StaticResource Caption}">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="넣기" Command="{Binding AddCommand}" CommandParameter="{Binding SelectedItems, ElementName=scenarios}"
+                                                    ToolTip="고른 시나리오를 왼쪽에서 고른 줄 아래에 넣습니다. Ctrl이나 Shift로 여러 개를 고를 수 있습니다"/>
+                                            <TextBlock Style="{StaticResource CaptionText}" Text="넣을 시나리오"/>
+                                        </DockPanel>
+                                    </Border>
+                                    <ListBox x:Name="scenarios" ItemsSource="{Binding ScenarioNames}" SelectionMode="Extended" BorderThickness="0" AutomationProperties.Name="넣을 시나리오"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.InputBindings>
+                                            <MouseBinding Gesture="LeftDoubleClick" Command="{Binding AddCommand}" CommandParameter="{Binding SelectedItems, ElementName=scenarios}"/>
+                                        </ListBox.InputBindings>
+                                    </ListBox>
+                                </DockPanel>
+                            </Border>
+                            <GridSplitter Grid.Row="1"/>
+                            <Border Grid.Row="2" Style="{StaticResource Pane}">
+                                <DockPanel>
+                                    <Border Style="{StaticResource Caption}"><TextBlock Style="{StaticResource CaptionText}" Text="고른 줄의 변수"/></Border>
+                                    <DataGrid Style="{StaticResource InputGrid}" ItemsSource="{Binding Selected.Inputs}" AutomationProperties.Name="변수 표">
+                                        <i:Interaction.Behaviors>
+                                            <v:EditRowsBehavior/>
+                                        </i:Interaction.Behaviors>
+                                        <DataGrid.Columns>
+                                            <DataGridTemplateColumn Header="변수" Width="*">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate><TextBlock Text="{Binding Variable}" Margin="7,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Variable}"/></DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTemplateColumn Header="시나리오 값" Width="*">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate><TextBlock Text="{Binding Start}" Margin="7,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Start}"/></DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTemplateColumn Width="*">
+                                                <DataGridTemplateColumn.Header>
+                                                    <TextBlock Text="바꿔 쓸 값" ToolTip="이 줄을 실행할 때만 씁니다. 비우면 시나리오 값을 씁니다"/>
+                                                </DataGridTemplateColumn.Header>
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate><TextBox Style="{StaticResource CellText}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="바꿔 쓸 값"/></DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                    <TextBlock Text="왼쪽에서 연속 실행을 고르거나 새로 만드세요." Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Visibility="{Binding Edit, Converter={StaticResource Visible}, ConverterParameter=!}"/>
+                    <GridSplitter Grid.Row="1"/>
+
+                    <!-- 고른 결과 -->
+                    <Border Grid.Row="2" Style="{StaticResource Pane}">
+                        <DockPanel>
+                            <Border Style="{StaticResource Caption}">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <CheckBox Content="문제만" VerticalAlignment="Center" Margin="8,0" IsChecked="{Binding OnlyProblems}"/>
+                                        <Button Style="{StaticResource Tool}" Content="실행 화면에서 보기" Command="{Binding OpenRunCommand}" ToolTip="고른 줄의 기록을 시나리오 화면에서 봅니다 (두 번 클릭)"/>
+                                        <Button Style="{StaticResource Tool}" Content="보고서" Command="{Binding ReportCommand}" ToolTip="결과를 인쇄할 수 있는 HTML 파일로 저장합니다"/>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource CaptionText}" Text="{Binding SelectedRecord.Suite, FallbackValue=결과, TargetNullValue=결과}"/>
+                                    <TextBlock Text="{Binding Status}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}" AutomationProperties.AutomationId="SuiteStatus"/>
+                                </DockPanel>
+                            </Border>
+                            <DataGrid ItemsSource="{Binding RowsView}" SelectedItem="{Binding SelectedRow}" CanUserSortColumns="False" AutomationProperties.Name="시나리오별 결과">
+                                <i:Interaction.Behaviors>
+                                    <v:ShowSelectedBehavior/>
+                                </i:Interaction.Behaviors>
+                                <DataGrid.InputBindings>
+                                    <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenRunCommand}"/>
+                                </DataGrid.InputBindings>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="회" Binding="{Binding Round}" Width="38"/>
+                                    <DataGridTextColumn Header="시나리오" Binding="{Binding Scenario}" Width="*" MinWidth="120" ElementStyle="{StaticResource LongText}"/>
+                                    <DataGridTemplateColumn Header="결과" Width="60" CellTemplate="{StaticResource Outcome}"/>
+                                    <DataGridTextColumn Header="시간" Binding="{Binding Seconds}" Width="68"/>
+                                    <DataGridTextColumn Header="문제 단계" Binding="{Binding ProblemStep}" Width="68"/>
+                                    <DataGridTextColumn Header="내용" Binding="{Binding Text}" Width="2*" MinWidth="120" ElementStyle="{StaticResource LongText}"/>
+                                    <DataGridTextColumn Header="실행" Binding="{Binding Run}" Width="68"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

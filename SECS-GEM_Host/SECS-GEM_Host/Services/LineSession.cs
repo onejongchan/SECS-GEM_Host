@@ -44,6 +44,9 @@ public sealed class LineSession
         ? $"기본 연결이 같은 주소를 쓰고 있습니다 ({link.IpAddress}:{link.Port}). 장비는 연결을 하나만 받으므로, 환경 설정 화면에서 [끊기]를 누른 뒤에 다시 하세요."
         : null;
 
+    /// <summary>이 구성의 장비들과 이야기할 호스트 (아직 연결하지 않은 것). 장비가 먼저 보내는 메시지에는 기본 연결과 같은 회신을 한다.</summary>
+    public LineHost CreateHost(LineProfile line) => new(line, _basic.HostReply);
+
     /// <summary>
     /// 이 장비 구성으로 연결되어 있게 한다: 연결 설정이 그대로면 리포트와 이벤트 설정만 다시 보내고, 아니면 끊고 새로 연결한다.
     /// 구성에 고칠 것이 없고 Job이 돌지 않아야 한다. 연결하지 못했으면 그 이유를 돌려준다.
@@ -63,7 +66,7 @@ public sealed class LineSession
         if (line.Equipments.Select(e => Taken(e.Link)).FirstOrDefault(taken => taken != null) is { } taken) return taken;
         try
         {
-            var host = new LineHost(line, SecsSession.HostReply);
+            var host = CreateHost(line);
             host.Finished += record => Ui.Post(() => Finished?.Invoke(record));
             await host.ConnectAsync();
             (Host, Line) = (host, line);

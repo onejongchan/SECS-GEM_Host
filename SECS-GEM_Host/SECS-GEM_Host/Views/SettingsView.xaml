@@ -11,9 +11,14 @@
         <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource FieldLabel}">
             <Setter Property="Width" Value="110"/>
         </Style>
+        <!-- 타이머 칸 앞의 이름 -->
+        <Style x:Key="Timer" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="14,0,4,0"/>
+        </Style>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="14,10" Width="560" HorizontalAlignment="Left">
+        <StackPanel Margin="14,10" Width="590" HorizontalAlignment="Left">
             <GroupBox Header="연결">
                 <StackPanel>
                     <DockPanel Style="{StaticResource Field}">
@@ -37,10 +42,24 @@
                         <TextBlock Style="{StaticResource Label}" Text="Device ID"/>
                         <TextBox Width="80" HorizontalAlignment="Left" Text="{Binding DeviceId, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Device ID"/>
                     </DockPanel>
-                    <DockPanel Style="{StaticResource Field}" ToolTip="회신을 기다리는 최대 시간">
-                        <TextBlock Style="{StaticResource Label}" Text="T3"/>
-                        <TextBox Width="80" Text="{Binding T3, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="T3"/>
-                        <TextBlock Text="초" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    <DockPanel Style="{StaticResource Field}">
+                        <TextBlock Style="{StaticResource Label}" Text="타이머 (초)"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Timer}" Text="T3" Margin="0,0,4,0"/>
+                            <TextBox Width="42" Text="{Binding T3, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="T3" ToolTip="회신을 기다리는 시간"/>
+                            <TextBlock Style="{StaticResource Timer}" Text="T5"/>
+                            <TextBox Width="42" Text="{Binding T5, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="T5" ToolTip="다시 접속하기까지의 간격 (Active)"/>
+                            <TextBlock Style="{StaticResource Timer}" Text="T6"/>
+                            <TextBox Width="42" Text="{Binding T6, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="T6" ToolTip="Select와 Linktest의 응답을 기다리는 시간"/>
+                            <TextBlock Style="{StaticResource Timer}" Text="T7"/>
+                            <TextBox Width="42" Text="{Binding T7, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="T7" ToolTip="접속된 뒤 Select를 기다리는 시간 (Passive)"/>
+                            <TextBlock Style="{StaticResource Timer}" Text="T8"/>
+                            <TextBox Width="42" Text="{Binding T8, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="T8" ToolTip="한 메시지의 바이트 사이 최대 간격"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource Field}">
+                        <TextBlock Style="{StaticResource Label}" Text="Linktest 주기 (초)"/>
+                        <TextBox Width="80" HorizontalAlignment="Left" Text="{Binding Linktest, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Linktest 주기" ToolTip="0이면 보내지 않습니다. 받은 Linktest에는 항상 답합니다"/>
                     </DockPanel>
                     <DockPanel Margin="110,8,0,0">
                         <Button Content="저장" Width="70" Margin="0" VerticalAlignment="Top" Command="{Binding SaveCommand}" ToolTip="Ctrl+S"/>
@@ -49,15 +68,31 @@
                 </StackPanel>
             </GroupBox>
 
-            <GroupBox Header="프로젝트 폴더">
+            <GroupBox Header="프로젝트">
                 <StackPanel>
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="폴더 열기" Command="{Binding OpenFolderCommand}"/>
-                        <TextBox Text="{Binding DataFolder, Mode=OneWay}" IsReadOnly="True" Background="{StaticResource ChromeBrush}" AutomationProperties.Name="프로젝트 폴더"/>
+                    <DockPanel Style="{StaticResource Field}" ToolTip="고객사나 장비마다 연결 설정, 메시지, 시나리오, 장비 설정, 실행 이력을 따로 둡니다">
+                        <TextBlock Style="{StaticResource Label}" Text="프로젝트"/>
+                        <ComboBox Width="260" ItemsSource="{Binding Projects}" SelectedItem="{Binding Project}" AutomationProperties.Name="프로젝트"/>
+                        <Button Content="열기" Width="70" HorizontalAlignment="Left" AutomationProperties.Name="프로젝트 열기" Command="{Binding OpenProjectCommand}" ToolTip="지금 연결을 끊고 고른 프로젝트로 바꿉니다"/>
                     </DockPanel>
-                    <TextBlock Style="{StaticResource Note}" Margin="0,6,0,8"
-                               Text="메시지 설정, 시나리오, 장비 구성, Job, 실행 이력을 JSON 파일로 저장합니다.&#10;지운 파일은 deleted 폴더에 남습니다. 다른 폴더는 --data &lt;폴더&gt;로 실행하면 됩니다."/>
-                    <Button Content="없어진 예제 다시 넣기" HorizontalAlignment="Left" Margin="0" Command="{Binding RestoreSamplesCommand}"/>
+                    <DockPanel Style="{StaticResource Field}">
+                        <TextBlock Style="{StaticResource Label}" Text="폴더"/>
+                        <Button DockPanel.Dock="Right" Content="폴더 열기" Command="{Binding OpenFolderCommand}"/>
+                        <TextBox Text="{Binding DataFolder, Mode=OneWay}" IsReadOnly="True" Background="{StaticResource ChromeBrush}" AutomationProperties.Name="프로젝트 폴더"
+                                 ToolTip="모두 JSON 파일입니다. 지운 파일은 deleted 폴더에 남습니다"/>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource Field}">
+                        <TextBlock Style="{StaticResource Label}" Text="새 프로젝트"/>
+                        <TextBox Width="260" Text="{Binding NewProject, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="새 프로젝트 이름"/>
+                        <Button Content="만들기" Width="70" Command="{Binding CreateProjectCommand}"/>
+                        <CheckBox Content="지금 것 복사" Margin="8,0,0,0" IsChecked="{Binding CopyProject}"
+                                  ToolTip="연결 설정, 메시지, 시나리오, 연속 실행, 장비 설정, Job을 복사합니다. 실행 이력은 복사하지 않습니다. 끄면 예제만 든 새 프로젝트를 만듭니다"/>
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal" Margin="110,6,0,0">
+                        <Button Content="내보내기" Margin="0,0,6,0" Command="{Binding ExportProjectCommand}" ToolTip="지금 프로젝트를 실행 이력까지 zip 파일 하나로 저장합니다"/>
+                        <Button Content="가져오기" Margin="0,0,6,0" Command="{Binding ImportProjectCommand}" ToolTip="내보낸 zip 파일을 새 프로젝트로 넣고 엽니다"/>
+                        <Button Content="없어진 예제 다시 넣기" Margin="0" Command="{Binding RestoreSamplesCommand}"/>
+                    </StackPanel>
                 </StackPanel>
             </GroupBox>
 

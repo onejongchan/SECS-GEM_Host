@@ -2,13 +2,14 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SecsGem;
 using SecsGem.Simulation.Scenarios;
 using SECS_GEM_Host.Services;
 
 namespace SECS_GEM_Host.ViewModels;
 
 /// <summary>
-/// "실행 이력": 지난 실행 목록과 두 실행 비교 (단계 결과, 변수, 입력값의 차이).
+/// "실행 이력": 지난 실행 목록과 두 실행 비교 (단계 결과, 주고받은 메시지의 다른 항목, 변수, 입력값의 차이).
 /// 실행 화면으로 열거나 문제 단계로 가고, 그때의 입력값을 불러와 다시 실행할 수 있다.
 /// </summary>
 public sealed partial class HistoryViewModel : ObservableObject
@@ -134,7 +135,8 @@ public sealed partial class HistoryViewModel : ObservableObject
             return;
         }
         var a = Baseline;
-        Rows.Add(new CompareRow("결과", "판정", a == null ? "" : Options.OutcomeText(a.Outcome), Options.OutcomeText(b.Outcome), a != null && a.Outcome != b.Outcome ? "다름" : ""));
+        bool judged = a is { Outcome: not RunOutcome.Logged } && b.Outcome != RunOutcome.Logged; // 로그에서 옮긴 기록에는 판정이 없다
+        Rows.Add(new CompareRow("결과", "판정", a == null ? "" : Options.OutcomeText(a.Outcome), Options.OutcomeText(b.Outcome), judged && a!.Outcome != b.Outcome ? "다름" : ""));
         Rows.Add(new CompareRow("결과", "걸린 시간", a == null ? "" : Options.Duration(a.Seconds), Options.Duration(b.Seconds), ""));
 
         // 두 실행 사이에 단계를 넣거나 옮겨 번호가 바뀌었어도 같은 단계끼리 견준다
@@ -150,19 +152,20 @@ public sealed partial class HistoryViewModel : ObservableObject
             string? before = ra?.StepId, id = rb?.StepId ?? b.Snapshot?.Steps.Find(s => s.Key == key)?.Id;
             string number = before == null || before == id ? id! : id == null ? $"(기준 {before})" : $"{id} (기준 {before})";
             Rows.Add(new CompareRow("단계", $"{number} {Options.KindText((rb ?? ra)!.Kind)}", ta, tb, a != null && ra?.Outcome != rb?.Outcome ? "경로 다름" : ""));
+            foreach (var row in DataRows(a, ra, b, rb)) Rows.Add(row);
         }
 
         var changed = new List<string>();
         foreach (var name in b.Variables.Select(v => v.Variable).Concat(a?.Variables.Select(v => v.Variable) ?? Enumerable.Empty<string>()).Distinct())
         {
-            string va = a?.Variables.FirstOrDefault(v => v.Variable == name)?.Value ?? "", vb = b.Variables.FirstOrDefault(v => v.Variable == name)?.Value ?? "";
-            string diff = a == null || va == vb ? "" : ScenarioText.TryNumber(va, out var na) && ScenarioText.TryNumber(vb, out var nb) ? Signed(nb - na) : "다름";
+            string va = a?.Variables.FirstOrDefault(v => v.Variable == name)?.Value ?? "없음", vb = b.Variables.FirstOrDefault(v => v.Variable == name)?.Value ?? "없음";
+            string diff = a == null || va == vb ? "" : Difference(va, vb);
             Rows.Add(new CompareRow("변수", name, va, vb, diff));
             if (diff.Length > 0) changed.Add($"{name} {va} → {vb}" + (diff != "다름" ? $" ({diff})" : ""));
         }
         foreach (var i in b.Inputs)
         {
-            string before = a?.Inputs.FirstOrDefault(x => x.Variable == i.Variable)?.Value ?? "";
+            string before = a?.Inputs.FirstOrDefault(x => x.Variable == i.Variable)?.Value ?? "없음";
             Rows.Add(new CompareRow("입력값", i.Variable, before, i.Value, a != null && before != i.Value ? "다름" : ""));
         }
         if (a != null && a.ScenarioVersion != b.ScenarioVersion)
@@ -183,7 +186,48 @@ public sealed partial class HistoryViewModel : ObservableObject
             _ => "실행 중",
         }));
 
-    static string Signed(decimal value) => (value > 0 ? "+" : "") + value.ToString("0.##########", CultureInfo.InvariantCulture);
+    // 같은 단계가 두 실행에서 주고받은 메시지의 다른 항목들
+    static IEnumerable<CompareRow> DataRows(RunRecord? a, StepResult? ra, RunRecord b, StepResult? rb)
+    {
+        if (a == null || ra is null or { Message: "" } || rb is null or { Message: "" }) yield break;
+        var (before, after) = (SecsMessage.Parse(ra.Message), SecsMessage.Parse(rb.Message));
+        if (before.Name != after.Name)
+        {
+            yield return new CompareRow("데이터", "메시지", before.Name, after.Name, "다름");
+            yield break;
+        }
+        foreach (var (path, x, y) in ScenarioText.Differences(before.Item, after.Item))
+        {
+            bool sameFormat = x?.Format == y?.Format;
+            string Value(SecsMessage message, Item? item)
+            {
+                if (item == null) return "없음";
+                var text = ReplyCode.Describe(message, path) is { Length: > 0 } code ? code : ScenarioText.ValueText(item);
+                if (!sameFormat) text = $"{item.Format} {text}";
+                return text.Length > 200 ? text[..199] + "…" : text; // 레시피 본문처럼 긴 것
+            }
+            var (was, now) = (Value(before, x), Value(after, y));
+            var name = ItemName(b, rb.StepId, path) is { Length: > 0 } known ? known : ItemName(a, ra.StepId, path);
+            yield return new CompareRow("데이터", $"{after.Name} {{{path}}} {name}".TrimEnd(), was, now, Difference(was, now));
+        }
+    }
+
+    // 항목의 이름: 송신이면 메시지 설정에 적은 이름, 수신이면 그 값을 담은 변수. 모르면 빈 글자
+    static string ItemName(RunRecord run, string stepId, string path)
+    {
+        if (run.Snapshot?.Find(stepId) is not { } step) return "";
+        if (step.Set.Find(s => s.Value == $"{{{path}}}") is { } saved) return saved.Variable;
+        var item = step.Kind == StepKind.Send ? run.Messages.Find(m => m.Name == step.Message)?.Body : null;
+        if (path != "0")
+            foreach (var part in path.Split('.')) item = item?.Items.ElementAtOrDefault(int.Parse(part) - 1);
+        return item?.Name ?? "";
+    }
+
+    static string Difference(string before, string after)
+    {
+        if (!ScenarioText.TryNumber(before, out var a) || !ScenarioText.TryNumber(after, out var b)) return "다름";
+        return (b > a ? "+" : "") + (b - a).ToString("0.##########", CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>비교 표의 한 줄.</summary>

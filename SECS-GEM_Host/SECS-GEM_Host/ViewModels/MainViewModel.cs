@@ -3,6 +3,7 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SecsGem;
+using SecsGem.Simulation;
 using SECS_GEM_Host.Services;
 
 namespace SECS_GEM_Host.ViewModels;
@@ -22,6 +23,7 @@ public sealed partial class MainViewModel : ObservableObject
     readonly Navigator _navigator;
     readonly IDialogs _dialogs;
     readonly ScenariosViewModel _scenarios;
+    readonly SuitesViewModel _suites;
     readonly MessagesViewModel _messages;
     readonly JobsViewModel _jobs;
     readonly LinesViewModel _lines;
@@ -43,7 +45,7 @@ public sealed partial class MainViewModel : ObservableObject
     bool isStarted;
 
     public MainViewModel(SecsSession session, LineSession line, ProjectStore store, Navigator navigator, IDialogs dialogs, SettingsViewModel settings,
-        ScenariosViewModel scenarios, JobsViewModel jobs, LinesViewModel lines, MessagesViewModel messages, HistoryViewModel history, ManualSendViewModel manualSend, VidQueryViewModel vidQuery)
+        ScenariosViewModel scenarios, SuitesViewModel suites, JobsViewModel jobs, LinesViewModel lines, MessagesViewModel messages, HistoryViewModel history, ManualSendViewModel manualSend, IdListViewModel idList)
     {
         _session = session;
         _line = line;
@@ -51,6 +53,7 @@ public sealed partial class MainViewModel : ObservableObject
         _navigator = navigator;
         _dialogs = dialogs;
         _scenarios = scenarios;
+        _suites = suites;
         _messages = messages;
         _jobs = jobs;
         _lines = lines;
@@ -58,12 +61,13 @@ public sealed partial class MainViewModel : ObservableObject
         Pages = new NavItem[]
         {
             new(Page.Scenarios, "시나리오", scenarios),
+            new(Page.Suites, "연속 실행", suites),
             new(Page.Jobs, "Job / Lot", jobs),
             new(Page.Lines, "장비 설정", lines),
             new(Page.Messages, "메시지", messages),
             new(Page.History, "실행 이력", history),
             new(Page.ManualSend, "수동 송신", manualSend),
-            new(Page.VidQuery, "SVID / ECVID", vidQuery),
+            new(Page.IdList, "SVID / ECID / CEID", idList),
             new(Page.Settings, "환경 설정", settings),
         };
         selectedPage = Pages[0];
@@ -79,6 +83,8 @@ public sealed partial class MainViewModel : ObservableObject
     public IReadOnlyList<NavItem> Pages { get; }
 
     public SettingsViewModel Settings { get; }
+
+    public string Title => _store.Name == ProjectFolders.First ? "SECS/GEM Host" : $"{_store.Name} - SECS/GEM Host";
 
     public string ProjectFolder => _store.Root;
 
@@ -118,7 +124,7 @@ public sealed partial class MainViewModel : ObservableObject
             State = _session.Connection.State;
             IsStarted = _session.IsStarted;
             var o = _session.Connection.Options;
-            if (IsStarted) now = new[] { Options.RoleText(_session.Role), $"{o.Mode}", $"{o.IpAddress}:{o.Port}", $"Device ID {o.DeviceId}", $"T3 {o.T3.TotalSeconds:0.###}초" };
+            if (IsStarted) now = new[] { Options.RoleText(_session.Role), $"{o.Mode}", $"{o.IpAddress}:{o.Port}", $"Device ID {o.DeviceId}", $"T3 {o.T3.TotalSeconds:0.###}초", _session.Equipment }.Where(text => text.Length > 0).ToArray();
         }
         if (!now.SequenceEqual(Link)) Link = now;
         OnPropertyChanged(nameof(StateText)); // 화면만 바뀌어도 가리키는 연결이 달라진다
@@ -128,6 +134,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedPageChanged(NavItem? oldValue, NavItem newValue)
     {
         if (oldValue?.Page == Page.Scenarios && newValue.Page != Page.Scenarios && !_scenarios.ConfirmLeave()
+            || oldValue?.Page == Page.Suites && newValue.Page != Page.Suites && !_suites.ConfirmLeave()
             || oldValue?.Page == Page.Messages && newValue.Page != Page.Messages && !_messages.ConfirmLeave()
             || oldValue?.Page == Page.Jobs && newValue.Page != Page.Jobs && !_jobs.ConfirmLeave()
             || oldValue?.Page == Page.Lines && newValue.Page != Page.Lines && !_lines.ConfirmLeave())
@@ -149,6 +156,7 @@ public sealed partial class MainViewModel : ObservableObject
     void Save() => Run(SelectedPage.Page switch
     {
         Page.Scenarios => _scenarios.SaveCommand,
+        Page.Suites => _suites.SaveCommand,
         Page.Messages => _messages.SaveCommand,
         Page.Jobs => _jobs.SaveCommand,
         Page.Lines => _lines.SaveCommand,
@@ -197,6 +205,20 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
         _scenarios.StopRun();
+        _suites.StopRun();
         await _session.StopAsync();
+    }
+
+    /// <summary>창을 닫거나 다른 프로젝트를 열기 전에: 저장하지 않은 편집과 실행 중인 일을 물어보고, 멈춰서 결과를 저장하고, 연결을 끊는다. 그만두기로 했으면 false.</summary>
+    public async Task<bool> CloseAsync()
+    {
+        if (!_scenarios.ConfirmLeave() || !_suites.ConfirmLeave() || !_messages.ConfirmLeave() || !_jobs.ConfirmLeave() || !_lines.ConfirmLeave()) return false;
+        if ((_session.Running ?? (_jobs.IsRunning ? "Job" : null)) is { } running && !_dialogs.Confirm($"{running} 실행 중입니다. 중지하고 닫을까요?")) return false;
+        _scenarios.StopRun();
+        _suites.StopRun();
+        for (int i = 0; _session.Running != null && i < 50; i++) await Task.Delay(100); // 멈춘 실행의 결과가 저장될 때까지
+        await _jobs.DisconnectAsync();
+        await _session.StopAsync();
+        return true;
     }
 }
