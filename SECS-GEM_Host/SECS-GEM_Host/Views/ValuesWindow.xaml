@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
         xmlns:v="clr-namespace:SECS_GEM_Host.Views"
-        Title="SV, EC 여러 개 확인" Width="1160" Height="620" MinWidth="800" MinHeight="360" WindowStartupLocation="CenterOwner"
+        Title="SV, EC 여러 개 확인" Width="1160" Height="620" MinWidth="900" MinHeight="360" WindowStartupLocation="CenterOwner"
         FontFamily="Malgun Gothic" FontSize="12" Background="{StaticResource ChromeBrush}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
         FocusManager.FocusedElement="{Binding ElementName=svids}">
     <!-- DataContext: ValuesViewModel. 왼쪽에 적은 ID가 그대로 오른쪽 표의 줄이 된다 -->
@@ -55,7 +55,7 @@
                 </TextBox>
                 <TextBlock Text="초마다" VerticalAlignment="Center" Margin="4,0"/>
                 <Rectangle Style="{StaticResource ToolLine}"/>
-                <Button Style="{StaticResource Tool}" Content="CSV로 내보내기" Command="{Binding ExportCommand}" ToolTip="표를 보이는 순서대로 저장합니다"/>
+                <Button Style="{StaticResource Tool}" Content="CSV로 내보내기" Command="{Binding ExportCommand}" ToolTip="표에 보이는 줄을 보이는 순서대로 저장합니다"/>
                 <Rectangle Style="{StaticResource ToolLine}"/>
                 <TextBlock Text="ID 형식" VerticalAlignment="Center" Margin="4,0,6,0"/>
                 <ComboBox Width="100" ItemsSource="{Binding IdFormats}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding IdFormat}" AutomationProperties.Name="ID 형식"
@@ -111,13 +111,21 @@
                 <Border Grid.Column="2" Style="{StaticResource Pane}">
                     <DockPanel>
                         <Border Style="{StaticResource Caption}">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.AutomationId="ValueStatus"/>
-                                <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" AutomationProperties.AutomationId="ValueSummary"/>
+                            <DockPanel LastChildFill="False">
+                                <CheckBox Content="문제만" VerticalAlignment="Center" Margin="4,0" IsChecked="{Binding OnlyProblems}" ToolTip="기대값이나 범위와 다른 줄, 장비에 없는 ID, 읽지 못한 줄만 보입니다"/>
+                                <CheckBox Content="있는 것만" VerticalAlignment="Center" Margin="8,0,4,0" IsChecked="{Binding OnlyThere}"
+                                          ToolTip="장비가 값을 준 줄만 보입니다. 1-10000처럼 넓게 적고 읽으면 그 가운데 어떤 ID가 있는지 찾을 수 있습니다"/>
+                                <CheckBox Content="바뀐 것만" VerticalAlignment="Center" Margin="8,0,4,0" IsChecked="{Binding OnlyChanged}"
+                                          ToolTip="읽는 동안 값이 한 번이라도 바뀐 줄만 보입니다. 계속 읽기를 켜고 장비를 움직이면 무엇이 바뀌는지 찾을 수 있습니다"/>
+                                <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.AutomationId="ValueSummary"/>
+                                <TextBox DockPanel.Dock="Right" Width="120" MinHeight="21" VerticalAlignment="Center" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}" AutomationProperties.Name="값 검색"
+                                         ToolTip="ID, 이름, 판정으로 찾기"/>
+                                <TextBlock DockPanel.Dock="Right" Text="찾기" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" VerticalAlignment="Center" Margin="12,0,16,0" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="ValueStatus"/>
                             </DockPanel>
                         </Border>
-                        <DataGrid x:Name="table" ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" SelectionMode="Extended" ClipboardCopyMode="IncludeHeader" RowHeight="24"
-                                  VirtualizingPanel.VirtualizationMode="Standard" AutomationProperties.Name="SV, EC 값">
+                        <v:BigTable x:Name="table" ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" SelectionMode="Extended" ClipboardCopyMode="IncludeHeader" RowHeight="24"
+                                    AutomationProperties.Name="SV, EC 값">
                             <i:Interaction.Behaviors>
                                 <v:EditRowsBehavior/>
                                 <v:RightClickRowBehavior/>
@@ -177,7 +185,7 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                             </DataGrid.Columns>
-                        </DataGrid>
+                        </v:BigTable>
                     </DockPanel>
                 </Border>
             </Grid>

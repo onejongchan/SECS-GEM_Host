@@ -61,12 +61,12 @@
                             <Rectangle Style="{StaticResource ToolLine}"/>
                             <CheckBox Content="문제만" VerticalAlignment="Center" Margin="4,0" IsChecked="{Binding OnlyProblems}"/>
                             <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" Margin="16,0,0,0" AutomationProperties.AutomationId="ListSummary"/>
-                            <TextBox DockPanel.Dock="Right" Width="160" MinHeight="21" VerticalAlignment="Center" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="목록 검색"
+                            <TextBox DockPanel.Dock="Right" Width="160" MinHeight="21" VerticalAlignment="Center" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}" AutomationProperties.Name="목록 검색"
                                      ToolTip="ID, 이름, 판정으로 찾기"/>
                             <TextBlock DockPanel.Dock="Right" Text="찾기" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         </DockPanel>
                     </Border>
-                    <DataGrid ItemsSource="{Binding Lines}" IsSynchronizedWithCurrentItem="True" SelectionMode="Extended" AutomationProperties.Name="ID 목록">
+                    <v:BigTable ItemsSource="{Binding Lines}" IsSynchronizedWithCurrentItem="True" SelectionMode="Extended" AutomationProperties.Name="ID 목록">
                         <i:Interaction.Behaviors>
                             <v:ShowSelectedBehavior/>
                             <v:RightClickRowBehavior/>
@@ -88,13 +88,13 @@
                             <DataGridTextColumn Header="최대" Binding="{Binding Row.Max}" Width="64"/>
                             <DataGridTextColumn Header="기본값" Binding="{Binding Row.Default}" Width="64"/>
                             <DataGridTextColumn Header="딸린 VID" Binding="{Binding Row.Vids}" Width="*" MinWidth="80" ElementStyle="{StaticResource LongText}"/>
-                            <DataGridTemplateColumn Header="판정" SortMemberPath="Note" Width="2*" MinWidth="140">
+                            <DataGridTemplateColumn Header="판정" SortMemberPath="Note" Width="2*" MinWidth="140" ClipboardContentBinding="{Binding Note}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate><TextBlock Style="{StaticResource LongText}" Text="{Binding Note}" Foreground="{Binding Passed, Converter={StaticResource OutcomeBrush}}"/></DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
-                    </DataGrid>
+                    </v:BigTable>
                 </DockPanel>
             </Border>
         </DockPanel>

@@ -194,16 +194,24 @@ public sealed class PasteTableBehavior : Behavior<TextBox>
     }
 }
 
-/// <summary>목록에 줄이 더해지면 그 줄이 보이게 내려간다 (로그).</summary>
+/// <summary>목록에 줄이 더해지면 그 줄이 보이게 내려간다 (로그). 한꺼번에 여러 줄이 더해지면 마지막 줄로 한 번만 간다.</summary>
 public sealed class NewestLineBehavior : Behavior<ListBox>
 {
+    bool _isWaiting;
+
     protected override void OnAttached() => ((INotifyCollectionChanged)AssociatedObject.Items).CollectionChanged += OnChanged;
 
     protected override void OnDetaching() => ((INotifyCollectionChanged)AssociatedObject.Items).CollectionChanged -= OnChanged;
 
     void OnChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Add) AssociatedObject.ScrollIntoView(e.NewItems![0]);
+        if (e.Action != NotifyCollectionChangedAction.Add || _isWaiting) return;
+        _isWaiting = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            _isWaiting = false;
+            if (AssociatedObject is { Items: { Count: > 0 } items } list) list.ScrollIntoView(items[^1]);
+        }, DispatcherPriority.Loaded);
     }
 }
 

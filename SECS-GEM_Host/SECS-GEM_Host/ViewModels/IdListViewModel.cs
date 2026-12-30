@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics;
 using System.IO;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -97,11 +98,11 @@ public sealed partial class IdListViewModel : ObservableObject
         await list.ReadAsync(Target.Connection, stop);
         foreach (var row in _reference ?? Array.Empty<IdRow>())
             if (!list.Listed.Contains(row.Kind) && row.Kind is IdKind.SV or IdKind.EC) list.Get(row.Kind, row.Id);
-        await list.ReadValuesAsync(Target.Connection, list.Rows.ToList(), stop);
+        await AskValuesAsync(list, list.Rows.ToList(), stop);
     }, new IdList());
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
-    Task ReadValues() => RunAsync((list, stop) => list.ReadValuesAsync(Target.Connection, list.Rows.ToList(), stop), _list);
+    Task ReadValues() => RunAsync((list, stop) => AskValuesAsync(list, list.Rows.ToList(), stop), _list);
 
     /// <summary>[값 묻기]: 목록에 없거나 목록을 알려 주지 않는 장비의 ID도 적어서 묻는다.</summary>
     [RelayCommand(CanExecute = nameof(IsIdle))]
@@ -111,7 +112,7 @@ public sealed partial class IdListViewModel : ObservableObject
         if (ids.Count == 0) return;
         (Filter, OnlyProblems, SearchText) = (IdFilter.All, false, "");
         var rows = ids.Select(id => _list.Get(AskKind, id)).ToList();
-        await RunAsync((list, stop) => list.ReadValuesAsync(Target.Connection, rows, stop), _list);
+        await RunAsync((list, stop) => AskValuesAsync(list, rows, stop), _list);
         Lines.MoveCurrentTo(_lines.Find(line => line.Row == rows[0]));
     }
 
@@ -128,6 +129,19 @@ public sealed partial class IdListViewModel : ObservableObject
     {
         Values.Add(lines.Cast<IdLine>().Select(line => line.Row));
         OpenValues();
+    }
+
+    Task AskValuesAsync(IdList list, IReadOnlyList<IdRow> rows, CancellationToken stop)
+    {
+        int done = 0, all = rows.Count(row => row.Kind is IdKind.SV or IdKind.EC);
+        var clock = Stopwatch.StartNew();
+        return list.ReadValuesAsync(Target.Connection, rows, stop, new Progress<IReadOnlyList<IdRow>>(read =>
+        {
+            done += read.Count;
+            if (!IsReading || clock.ElapsedMilliseconds < 500) return;
+            Summary = $"읽는 중 {done:N0} / {all:N0}";
+            clock.Restart();
+        }));
     }
 
     async Task RunAsync(Func<IdList, CancellationToken, Task> read, IdList list)
