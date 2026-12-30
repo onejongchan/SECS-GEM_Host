@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using log4net;
 using SecsGem;
+using SecsGem.Simulation;
 using SecsGem.Simulation.Lots;
 using SecsGem.Simulation.Scenarios;
 
@@ -470,4 +471,24 @@ public sealed class AppSettings
 
     /// <summary>장비의 목록과 비교하는 기준 목록 파일. 프로젝트 폴더 안이면 그 폴더부터의 경로, 없으면 빈 글자.</summary>
     public string ReferenceList { get; set; } = "";
+
+    /// <summary>SVID와 ECID를 물을 때의 형식. null이면 장비가 알려 준 형식.</summary>
+    public SecsFormat? IdFormat { get; set; }
+
+    public ValueList Values { get; set; } = new();
+}
+
+/// <summary>"SV, EC 여러 개 확인" 창에 적은 것.</summary>
+public sealed class ValueList
+{
+    /// <summary>적은 글 그대로. 예: 1, 2, 10-20</summary>
+    public string Svids { get; set; } = "";
+
+    public string Ecids { get; set; } = "";
+
+    /// <summary>적은 ID의 이름, 단위와 기대값.</summary>
+    public List<IdRow> Rows { get; set; } = new();
+
+    /// <summary>계속 읽을 때의 간격(초).</summary>
+    public int Seconds { get; set; } = 3;
 }

@@ -51,8 +51,9 @@ namespace SECS_GEM_Host
                 .AddSingleton<LinesViewModel>()
                 .AddSingleton<JobsViewModel>()
                 .AddSingleton<HistoryViewModel>()
-                .AddTransient<SendTarget>() // 수동 송신과 목록 화면이 따로 고른다
+                .AddTransient<SendTarget>() // 수동 송신, 목록 화면과 값 확인 창이 따로 고른다
                 .AddSingleton<ManualSendViewModel>()
+                .AddSingleton<ValuesViewModel>()
                 .AddSingleton<IdListViewModel>()
                 .AddSingleton<MainViewModel>()
                 .AddSingleton<MainWindow>()

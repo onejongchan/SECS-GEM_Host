@@ -51,6 +51,9 @@ public interface IDialogs
 
     /// <summary>통신 로그에서 시나리오로 만들 메시지를 고르는 창. [만들기]를 눌렀으면 true.</summary>
     bool Choose(LogViewModel log);
+
+    /// <summary>"SV, EC 여러 개 확인" 창을 연다. 다른 창과 함께 쓰는 창이라 닫기를 기다리지 않는다. 열려 있으면 그 창을 앞으로 가져온다.</summary>
+    void Show(ValuesViewModel values);
 }
 
 public sealed class Dialogs : IDialogs
@@ -90,7 +93,19 @@ public sealed class Dialogs : IDialogs
 
     public bool Choose(LogViewModel log) => new LogWindow(log) { Owner = Owner }.ShowDialog() == true;
 
-    static Window Owner => Application.Current.MainWindow;
+    public void Show(ValuesViewModel values)
+    {
+        var main = Application.Current.MainWindow;
+        if (main.OwnedWindows.OfType<ValuesWindow>().FirstOrDefault() is not { } window) new ValuesWindow(values) { Owner = main }.Show();
+        else
+        {
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Activate();
+        }
+    }
+
+    // 일하던 창 앞에 뜨게
+    static Window Owner => Application.Current.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive) ?? Application.Current.MainWindow;
 }
 
 public static class Ui

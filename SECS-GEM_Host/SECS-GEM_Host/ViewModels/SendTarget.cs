@@ -4,7 +4,7 @@ using SECS_GEM_Host.Services;
 
 namespace SECS_GEM_Host.ViewModels;
 
-/// <summary>수동 송신과 목록 화면의 "보낼 곳": 기본 연결이나, 장비 구성으로 연결한 장비 하나.</summary>
+/// <summary>수동 송신, 목록 화면과 값 확인 창의 "보낼 곳": 기본 연결이나, 장비 구성으로 연결한 장비 하나.</summary>
 public sealed partial class SendTarget : ObservableObject
 {
     const string Default = "기본 연결";

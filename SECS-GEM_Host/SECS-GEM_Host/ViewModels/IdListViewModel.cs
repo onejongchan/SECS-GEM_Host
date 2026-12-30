@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Collections;
 using System.IO;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -26,7 +26,9 @@ public sealed record IdLine(IdRow Row, bool? Passed, string Note)
     public string Kind => IdList.KindText(Row.Kind);
 
     /// <summary>ID 열의 정렬: 번호는 번호 순서대로.</summary>
-    public (ulong, string) Order => (ulong.TryParse(Row.Id, out ulong number) ? number : ulong.MaxValue, Row.Id);
+    public (ulong, string) Order => OrderOf(Row.Id);
+
+    internal static (ulong, string) OrderOf(string id) => (ulong.TryParse(id, out ulong number) ? number : ulong.MaxValue, id);
 }
 
 /// <summary>"SVID / ECID / CEID": 장비의 SV, DV, EC, 이벤트, 알람 목록과 값을 읽고, 기준 목록(CSV)이 있으면 비교한다. 장비의 설정은 바꾸지 않는다.</summary>
@@ -57,15 +59,14 @@ public sealed partial class IdListViewModel : ObservableObject
     [ObservableProperty] IdKind askKind;
     [ObservableProperty] string askIds = "";
 
-    [ObservableProperty] SecsFormat? idFormat;
-
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(ReadValuesCommand), nameof(AskCommand), nameof(StopCommand), nameof(OpenReferenceCommand), nameof(CloseReferenceCommand), nameof(ExportCommand))]
     bool isReading;
 
-    public IdListViewModel(SendTarget target, ProjectStore store, IDialogs dialogs)
+    public IdListViewModel(SendTarget target, ValuesViewModel values, ProjectStore store, IDialogs dialogs)
     {
         Target = target;
+        Values = values;
         _store = store;
         _dialogs = dialogs;
         Lines = new ListCollectionView(_lines) { Filter = IsShown };
@@ -75,11 +76,12 @@ public sealed partial class IdListViewModel : ObservableObject
 
     public SendTarget Target { get; }
 
+    /// <summary>"SV, EC 여러 개 확인" 창. ID 형식은 이 화면도 그 창의 것을 쓴다: 같은 장비에 묻는다.</summary>
+    public ValuesViewModel Values { get; }
+
     public ListCollectionView Lines { get; }
 
     public IReadOnlyList<IdKind> AskKinds { get; } = new[] { IdKind.SV, IdKind.EC };
-
-    public IReadOnlyList<Option<SecsFormat?>> IdFormats { get; } = Options.IdFormats.Select(format => new Option<SecsFormat?>(format, $"{format}")).Prepend(new(null, "장비를 따름")).ToArray();
 
     string ReferencePath => Path.Combine(_store.Root, _store.Settings.ReferenceList); // 프로젝트 폴더 안의 파일은 그 안에서의 경로로 적는다: 폴더를 옮겨도 찾는다
 
@@ -96,7 +98,7 @@ public sealed partial class IdListViewModel : ObservableObject
         foreach (var row in _reference ?? Array.Empty<IdRow>())
             if (!list.Listed.Contains(row.Kind) && row.Kind is IdKind.SV or IdKind.EC) list.Get(row.Kind, row.Id);
         await list.ReadValuesAsync(Target.Connection, list.Rows.ToList(), stop);
-    }, new IdList { IdFormat = IdFormat });
+    }, new IdList());
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
     Task ReadValues() => RunAsync((list, stop) => list.ReadValuesAsync(Target.Connection, list.Rows.ToList(), stop), _list);
@@ -105,7 +107,7 @@ public sealed partial class IdListViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsIdle))]
     async Task Ask()
     {
-        var ids = ParseIds(AskIds).ToList();
+        var ids = IdList.ParseIds(AskIds).ToList();
         if (ids.Count == 0) return;
         (Filter, OnlyProblems, SearchText) = (IdFilter.All, false, "");
         var rows = ids.Select(id => _list.Get(AskKind, id)).ToList();
@@ -116,13 +118,25 @@ public sealed partial class IdListViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsReading))]
     void Stop() => _stop?.Cancel();
 
+    /// <summary>[SV, EC 여러 개 확인]</summary>
+    [RelayCommand]
+    void OpenValues() => Values.Open(Target.Name);
+
+    /// <summary>표에서 고른 SV와 EC를 그 창에 넣고 연다.</summary>
+    [RelayCommand]
+    void AddToValues(IList lines)
+    {
+        Values.Add(lines.Cast<IdLine>().Select(line => line.Row));
+        OpenValues();
+    }
+
     async Task RunAsync(Func<IdList, CancellationToken, Task> read, IdList list)
     {
         using var stop = _stop = new CancellationTokenSource();
         IsReading = true;
         Summary = "읽는 중";
         list.Problems.Clear();
-        list.IdFormat = IdFormat;
+        list.IdFormat = Values.IdFormat;
         try { await read(list, stop.Token); }
         catch (OperationCanceledException) { list.Problems.Add("중지했습니다"); }
         catch (Exception ex) when (ex is SecsException or InvalidOperationException or FormatException) { list.Problems.Add(ex is SecsException ? $"연결되어 있지 않거나 끊겼습니다 ({ex.Message})" : ex.Message); }
@@ -208,16 +222,5 @@ public sealed partial class IdListViewModel : ObservableObject
         var line = (IdLine)item;
         return (Filter == IdFilter.All || $"{Filter}" == $"{line.Row.Kind}") && (!OnlyProblems || line.Passed == false)
                && $"{line.Row.Id} {line.Row.Name} {line.Note}".Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    // "1, 2, 10-20"이나 한 줄에 하나씩
-    static IEnumerable<string> ParseIds(string text)
-    {
-        foreach (var part in text.Split(new[] { ',', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (part.Split('-') is [var a, var b] && uint.TryParse(a, NumberStyles.None, null, out uint from) && uint.TryParse(b, NumberStyles.None, null, out uint to) && from <= to && to - from < 10000)
-                for (uint id = 0; id <= to - from; id++) yield return $"{from + id}";
-            else yield return part;
-        }
     }
 }

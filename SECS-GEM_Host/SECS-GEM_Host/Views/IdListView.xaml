@@ -15,6 +15,9 @@
                 <Button Style="{StaticResource Tool}" Content="값 다시 읽기" Command="{Binding ReadValuesCommand}" ToolTip="S1F3과 S2F13만 다시 보냅니다"/>
                 <Button Style="{StaticResource Tool}" Tag="{StaticResource StopIcon}" Content="중지" Command="{Binding StopCommand}"/>
                 <Rectangle Style="{StaticResource ToolLine}"/>
+                <Button Style="{StaticResource Tool}" Content="SV, EC 여러 개 확인" Command="{Binding OpenValuesCommand}"
+                        ToolTip="SVID와 ECID를 여러 개 적거나 붙여 넣어 값을 한 번에 읽는 창을 엽니다. 몇 초마다 계속 읽거나 기대값과 견줄 수도 있습니다. 아래 표에서 고른 줄은 마우스 오른쪽 클릭으로 넣습니다"/>
+                <Rectangle Style="{StaticResource ToolLine}"/>
                 <TextBlock Text="기준 목록" VerticalAlignment="Center" Margin="4,0,0,0"/>
                 <Button Style="{StaticResource Tool}" Content="열기" Command="{Binding OpenReferenceCommand}"
                         ToolTip="고객사 사양이나 지난번에 내보낸 목록(CSV)과 비교합니다. 첫 줄에 구분, ID, 이름, 단위, 형식 같은 열 이름이 있어야 하고, 비운 칸은 비교하지 않습니다"/>
@@ -35,7 +38,7 @@
                     <TextBlock Text="ID로 묻기" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <ComboBox Width="60" ItemsSource="{Binding AskKinds}" SelectedItem="{Binding AskKind}" AutomationProperties.Name="물을 종류"/>
                     <Button DockPanel.Dock="Right" Content="값 묻기" Command="{Binding AskCommand}" ToolTip="목록에 없는 ID도 물어서, 장비에 있는지와 지금 값을 봅니다"/>
-                    <ComboBox DockPanel.Dock="Right" Width="100" ItemsSource="{Binding IdFormats}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding IdFormat}" AutomationProperties.Name="ID 형식"
+                    <ComboBox DockPanel.Dock="Right" Width="100" ItemsSource="{Binding Values.IdFormats}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding Values.IdFormat}" AutomationProperties.Name="ID 형식"
                               ToolTip="ID를 보낼 형식. 장비를 따름: 목록에서 받은 형식으로, 목록을 읽기 전이면 U4로 보냅니다"/>
                     <TextBlock DockPanel.Dock="Right" Text="ID 형식" VerticalAlignment="Center" Margin="12,0,6,0"/>
                     <TextBox Margin="6,0,0,0" Text="{Binding AskIds, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="물을 ID" ToolTip="예: 1, 2, 10-20">
@@ -63,10 +66,17 @@
                             <TextBlock DockPanel.Dock="Right" Text="찾기" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         </DockPanel>
                     </Border>
-                    <DataGrid ItemsSource="{Binding Lines}" IsSynchronizedWithCurrentItem="True" AutomationProperties.Name="ID 목록">
+                    <DataGrid ItemsSource="{Binding Lines}" IsSynchronizedWithCurrentItem="True" SelectionMode="Extended" AutomationProperties.Name="ID 목록">
                         <i:Interaction.Behaviors>
                             <v:ShowSelectedBehavior/>
+                            <v:RightClickRowBehavior/>
                         </i:Interaction.Behaviors>
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="고른 SV, EC를 여러 개 확인 창에 넣기" Command="{Binding AddToValuesCommand}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="구분" Binding="{Binding Kind}" Width="50"/>
                             <DataGridTextColumn Header="ID" Binding="{Binding Row.Id}" SortMemberPath="Order" Width="80"/>

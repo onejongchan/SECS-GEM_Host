@@ -87,7 +87,8 @@
                             <DataGridTextColumn Header="항목" Binding="{Binding Item}" Width="190" ElementStyle="{StaticResource LongText}"/>
                             <DataGridTextColumn Binding="{Binding Baseline}" Width="*" ElementStyle="{StaticResource LongText}" Visibility="{Binding DataContext.Baseline, Source={x:Reference conclusion}, Converter={StaticResource Visible}}">
                                 <DataGridTextColumn.Header>
-                                    <TextBlock Text="{Binding DataContext.BaselineHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                    <!-- 숨은 열의 머리글은 표 안에 없다: 조상인 DataGrid로 찾으면 오류가 나고, 열이 나타난 뒤에도 비어 있다 -->
+                                    <TextBlock Text="{Binding DataContext.BaselineHeader, Source={x:Reference conclusion}}"/>
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn Binding="{Binding Selected}" Width="*" ElementStyle="{StaticResource LongText}">

@@ -1,0 +1,186 @@
+<Window x:Class="SECS_GEM_Host.Views.ValuesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
+        xmlns:v="clr-namespace:SECS_GEM_Host.Views"
+        Title="SV, EC 여러 개 확인" Width="1160" Height="620" MinWidth="800" MinHeight="360" WindowStartupLocation="CenterOwner"
+        FontFamily="Malgun Gothic" FontSize="12" Background="{StaticResource ChromeBrush}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+        FocusManager.FocusedElement="{Binding ElementName=svids}">
+    <!-- DataContext: ValuesViewModel. 왼쪽에 적은 ID가 그대로 오른쪽 표의 줄이 된다 -->
+    <Window.Resources>
+        <Style x:Key="IdBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="FontFamily" Value="{StaticResource Mono}"/>
+            <Setter Property="AcceptsReturn" Value="True"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalContentAlignment" Value="Top"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="4,3"/>
+        </Style>
+        <!-- 비어 있을 때 보이는 예 -->
+        <Style x:Key="IdExample" TargetType="TextBlock" BasedOn="{StaticResource Note}">
+            <Setter Property="FontFamily" Value="{StaticResource Mono}"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Margin" Value="6,3"/>
+        </Style>
+        <Style x:Key="IdCaption" TargetType="Border" BasedOn="{StaticResource Caption}">
+            <Setter Property="ToolTip">
+                <Setter.Value>
+                    <TextBlock TextWrapping="Wrap" MaxWidth="330"
+                               Text="한 줄에 하나씩 적거나 엑셀에서 복사해 붙여 넣습니다. 쉼표로 나누어도 되고, 10-20은 10부터 20까지입니다. 이름과 기대값 열까지 열 이름과 함께 복사하면 표에 같이 들어갑니다"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding ReadCommand}"/>
+    </Window.InputBindings>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="보낼 곳" VerticalAlignment="Center" Margin="4,0,6,0"/>
+                <ComboBox MinWidth="90" ItemsSource="{Binding Target.Names}" SelectedItem="{Binding Target.Name}" AutomationProperties.Name="보낼 곳"
+                          ToolTip="장비 구성으로 연결하면 그 장비들도 고를 수 있습니다"/>
+                <Button Style="{StaticResource Tool}" Tag="{StaticResource RunIcon}" Content="읽기" Command="{Binding ReadCommand}"
+                        ToolTip="적은 ID의 값을 S1F3과 S2F13으로 묻습니다 (F5). 처음에는 S1F11과 S2F29로 이름도 묻습니다. 장비의 설정은 바꾸지 않습니다"/>
+                <Button Style="{StaticResource Tool}" Tag="{StaticResource StopIcon}" Content="중지" Command="{Binding StopCommand}"/>
+                <Rectangle Style="{StaticResource ToolLine}"/>
+                <CheckBox Content="계속 읽기" VerticalAlignment="Center" Margin="4,0,8,0" IsChecked="{Binding IsRepeating}" ToolTip="멈출 때까지 다시 읽습니다. 바뀐 값은 노랗게 보입니다"/>
+                <TextBox Width="36" VerticalAlignment="Center" TextAlignment="Right" AutomationProperties.Name="읽는 간격" ToolTip="1 이상의 정수">
+                    <TextBox.Text>
+                        <Binding Path="Seconds" UpdateSourceTrigger="PropertyChanged">
+                            <Binding.ValidationRules><v:CountRule/></Binding.ValidationRules>
+                        </Binding>
+                    </TextBox.Text>
+                </TextBox>
+                <TextBlock Text="초마다" VerticalAlignment="Center" Margin="4,0"/>
+                <Rectangle Style="{StaticResource ToolLine}"/>
+                <Button Style="{StaticResource Tool}" Content="CSV로 내보내기" Command="{Binding ExportCommand}" ToolTip="표를 보이는 순서대로 저장합니다"/>
+                <Rectangle Style="{StaticResource ToolLine}"/>
+                <TextBlock Text="ID 형식" VerticalAlignment="Center" Margin="4,0,6,0"/>
+                <ComboBox Width="100" ItemsSource="{Binding IdFormats}" DisplayMemberPath="Text" SelectedValuePath="Value" SelectedValue="{Binding IdFormat}" AutomationProperties.Name="ID 형식"
+                          ToolTip="ID를 보낼 형식. 장비를 따름: 장비가 알려 준 목록의 형식으로, 목록을 주지 않으면 U4로 보냅니다"/>
+            </StackPanel>
+        </Border>
+        <DockPanel Margin="4">
+            <Border DockPanel.Dock="Top" Background="{StaticResource HoldFillBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,0,4"
+                    Visibility="{Binding Problems, Converter={StaticResource Visible}}">
+                <TextBlock Text="{Binding Problems}" TextWrapping="Wrap" AutomationProperties.AutomationId="ValueProblems"/>
+            </Border>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" MinWidth="90"/>
+                    <ColumnDefinition Width="4"/>
+                    <ColumnDefinition Width="*" MinWidth="400"/>
+                </Grid.ColumnDefinitions>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" MinHeight="60"/>
+                        <RowDefinition Height="4"/>
+                        <RowDefinition Height="*" MinHeight="60"/>
+                    </Grid.RowDefinitions>
+                    <Border Style="{StaticResource Pane}">
+                        <DockPanel>
+                            <Border Style="{StaticResource IdCaption}"><TextBlock Style="{StaticResource CaptionText}" Text="SVID"/></Border>
+                            <Grid>
+                                <TextBox x:Name="svids" Style="{StaticResource IdBox}" Text="{Binding Svids, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="SVID">
+                                    <i:Interaction.Behaviors>
+                                        <v:PasteTableBehavior Command="{Binding PasteSvidsCommand}"/>
+                                    </i:Interaction.Behaviors>
+                                </TextBox>
+                                <TextBlock Style="{StaticResource IdExample}" Text="예&#10;1001&#10;1002, 1003&#10;1010-1020" Visibility="{Binding Svids, Converter={StaticResource Visible}, ConverterParameter=!}"/>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                    <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch"/>
+                    <Border Grid.Row="2" Style="{StaticResource Pane}">
+                        <DockPanel>
+                            <Border Style="{StaticResource IdCaption}"><TextBlock Style="{StaticResource CaptionText}" Text="ECID"/></Border>
+                            <Grid>
+                                <TextBox Style="{StaticResource IdBox}" Text="{Binding Ecids, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="ECID">
+                                    <i:Interaction.Behaviors>
+                                        <v:PasteTableBehavior Command="{Binding PasteEcidsCommand}"/>
+                                    </i:Interaction.Behaviors>
+                                </TextBox>
+                                <TextBlock Style="{StaticResource IdExample}" Text="예&#10;2001-2010" Visibility="{Binding Ecids, Converter={StaticResource Visible}, ConverterParameter=!}"/>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+                <GridSplitter Grid.Column="1"/>
+                <Border Grid.Column="2" Style="{StaticResource Pane}">
+                    <DockPanel>
+                        <Border Style="{StaticResource Caption}">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.AutomationId="ValueStatus"/>
+                                <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" AutomationProperties.AutomationId="ValueSummary"/>
+                            </DockPanel>
+                        </Border>
+                        <DataGrid x:Name="table" ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" SelectionMode="Extended" ClipboardCopyMode="IncludeHeader" RowHeight="24"
+                                  VirtualizingPanel.VirtualizationMode="Standard" AutomationProperties.Name="SV, EC 값">
+                            <i:Interaction.Behaviors>
+                                <v:EditRowsBehavior/>
+                                <v:RightClickRowBehavior/>
+                            </i:Interaction.Behaviors>
+                            <DataGrid.InputBindings>
+                                <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" CommandParameter="{Binding SelectedItems, ElementName=table}"/>
+                            </DataGrid.InputBindings>
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="복사" Command="ApplicationCommands.Copy" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                    <MenuItem Header="지우기" InputGestureText="Delete" Command="{Binding RemoveCommand}"
+                                              CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="구분" Binding="{Binding Kind}" Width="44" MinWidth="44"/>
+                                <DataGridTextColumn Header="ID" Binding="{Binding Row.Id}" SortMemberPath="Order" Width="Auto" MinWidth="56"/>
+                                <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="1.2*" MinWidth="110" ElementStyle="{StaticResource LongText}"/>
+                                <DataGridTextColumn Header="값" Binding="{Binding Value}" Width="1.4*" MinWidth="90" ElementStyle="{StaticResource LongText}">
+                                    <DataGridTextColumn.CellStyle>
+                                        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsChanged}" Value="True"><Setter Property="Background" Value="{StaticResource HoldFillBrush}"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGridTextColumn.CellStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="단위" Binding="{Binding Units}" Width="54" MinWidth="44"/>
+                                <DataGridTextColumn Header="형식" Binding="{Binding Format}" Width="66" MinWidth="44"/>
+                                <DataGridTextColumn Header="이전 값" Binding="{Binding Previous}" Width="80" MinWidth="60" ElementStyle="{StaticResource LongText}"/>
+                                <DataGridTextColumn Header="바뀐 시각" Binding="{Binding ChangedAt, StringFormat=HH:mm:ss}" Width="68" MinWidth="68"/>
+                                <DataGridTemplateColumn Header="기대값" SortMemberPath="Expected" Width="96" MinWidth="60" ClipboardContentBinding="{Binding Expected}">
+                                    <DataGridTemplateColumn.HeaderStyle>
+                                        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                            <Setter Property="ToolTip" Value="5, ON, &gt;=10, !=0, 10~20처럼 적으면 값과 견줍니다. 엑셀에서 여러 줄을 복사해 붙여 넣으면 아래로 채웁니다"/>
+                                        </Style>
+                                    </DataGridTemplateColumn.HeaderStyle>
+                                    <DataGridTemplateColumn.CellStyle>
+                                        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                            <Setter Property="Padding" Value="1"/>
+                                            <Setter Property="Focusable" Value="False"/>
+                                        </Style>
+                                    </DataGridTemplateColumn.CellStyle>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding Expected, UpdateSourceTrigger=PropertyChanged}" MinHeight="0" BorderBrush="{StaticResource GridLineBrush}" AutomationProperties.Name="{Binding Row.Id, StringFormat={}{0} 기대값}">
+                                                <i:Interaction.Behaviors>
+                                                    <v:PasteTableBehavior Command="{Binding DataContext.PasteExpectedCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                                                </i:Interaction.Behaviors>
+                                            </TextBox>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="판정" SortMemberPath="Note" Width="1.1*" MinWidth="120" ClipboardContentBinding="{Binding Note}">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate><TextBlock Style="{StaticResource LongText}" Text="{Binding Note}" Foreground="{Binding Passed, Converter={StaticResource OutcomeBrush}}"/></DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </DockPanel>
+</Window>

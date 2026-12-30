@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
 using SecsGem.Simulation.Lots;
@@ -42,6 +43,12 @@ public sealed class IsConverter : IValueConverter
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value?.ToString() == parameter as string;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => value is true ? Enum.Parse(targetType, (string)parameter!) : Binding.DoNothing;
+}
+
+/// <summary>1 이상의 정수를 적는 칸. 비우거나 틀리게 적으면 테두리가 빨개지고 앞의 값을 그대로 쓴다.</summary>
+public sealed class CountRule : ValidationRule
+{
+    public override ValidationResult Validate(object value, CultureInfo culture) => new(int.TryParse(value as string, out int count) && count > 0, "1 이상의 정수를 적으세요.");
 }
 
 /// <summary>보이기만 하는 변환. 값이 없으면 그 속성의 기본값으로 둔다.</summary>

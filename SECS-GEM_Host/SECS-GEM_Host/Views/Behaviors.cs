@@ -53,10 +53,24 @@ public sealed class ShowSelectedBehavior : Behavior<DataGrid>
 
     protected override void OnDetaching() => AssociatedObject.SelectionChanged -= Show;
 
-    // 칸 안의 콤보 상자가 고른 것도 이 이벤트로 온다
+    // 칸 안의 콤보 상자가 고른 것도 이 이벤트로 온다. 여러 줄을 고르는 동안에는 첫 줄로 돌아가지 않는다
     internal static void Show(object sender, SelectionChangedEventArgs e)
     {
-        if (e.OriginalSource is DataGrid { SelectedItem: { } row } grid) grid.ScrollIntoView(row);
+        if (e.OriginalSource is DataGrid { SelectedItems.Count: 1, SelectedItem: { } row } grid) grid.ScrollIntoView(row);
+    }
+}
+
+/// <summary>오른쪽 클릭한 줄을 고른다: 표는 목록 상자와 달리 고르지 않아서 메뉴가 엉뚱한 줄에 듣는다. 이미 고른 줄에서는 여러 줄을 그대로 둔다.</summary>
+public sealed class RightClickRowBehavior : Behavior<DataGrid>
+{
+    protected override void OnAttached() => AssociatedObject.PreviewMouseRightButtonDown += Select;
+
+    protected override void OnDetaching() => AssociatedObject.PreviewMouseRightButtonDown -= Select;
+
+    static void Select(object sender, MouseButtonEventArgs e)
+    {
+        var grid = (DataGrid)sender;
+        if (ItemsControl.ContainerFromElement(grid, (DependencyObject)e.OriginalSource) is DataGridRow { IsSelected: false } row) grid.SelectedItem = row.Item;
     }
 }
 
@@ -92,8 +106,13 @@ public sealed class EditRowsBehavior : Behavior<DataGrid>
         e.Row.KeyDown -= Next;
     }
 
-    // 글을 치는 줄이 고른 줄이다: [아래에 추가]와 [항목 삭제]가 그 줄에 한다
-    static void Select(object sender, KeyboardFocusChangedEventArgs e) => ((DataGridRow)sender).IsSelected = true;
+    // 글을 치는 줄이 고른 줄이다: [아래에 추가]와 [항목 삭제]가 그 줄에 한다. 입력 상자가 아닌 칸을 누를 때는 표가 고른다 (Ctrl, Shift로 여러 줄)
+    static void Select(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (e.NewFocus is DataGridCell) return;
+        var row = (DataGridRow)sender;
+        ItemsControl.ItemsControlFromItemContainer(row)?.SetCurrentValue(Selector.SelectedItemProperty, row.Item); // 여러 줄을 고르는 표에서도 이 줄만
+    }
 
     // Ctrl+S로는 칸을 떠나지 않는다: 떠날 때 반영하는 칸(번호)을 저장하기 전에 반영한다
     static void Commit(object sender, KeyEventArgs e)
@@ -152,6 +171,26 @@ public sealed class CheckRowsBehavior : Behavior<DataGrid>
         var others = AssociatedObject.SelectedItems.Contains(row) ? AssociatedObject.SelectedItems.Cast<object>().Where(other => other != row) : Enumerable.Empty<object>();
         Command?.Execute(others.Prepend(row).ToList());
         e.Handled = true;
+    }
+}
+
+/// <summary>여러 칸이나 여러 줄을 붙여 넣으면 글로 넣지 않고 Command에 준다. 여러 줄을 적는 글 상자는 줄이 여럿이어도 한 칸씩이면 그대로 붙인다.</summary>
+public sealed class PasteTableBehavior : Behavior<TextBox>
+{
+    public static readonly DependencyProperty CommandProperty = DependencyProperty.Register(nameof(Command), typeof(ICommand), typeof(PasteTableBehavior));
+
+    public ICommand? Command { get => (ICommand?)GetValue(CommandProperty); set => SetValue(CommandProperty, value); }
+
+    protected override void OnAttached() => DataObject.AddPastingHandler(AssociatedObject, OnPasting);
+
+    protected override void OnDetaching() => DataObject.RemovePastingHandler(AssociatedObject, OnPasting);
+
+    void OnPasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (e.SourceDataObject.GetData(DataFormats.UnicodeText) is not string text) return;
+        if (!text.Contains('\t') && (AssociatedObject.AcceptsReturn || !text.TrimEnd('\r', '\n').Contains('\n'))) return; // 엑셀은 한 칸에도 줄바꿈을 붙인다
+        e.CancelCommand();
+        Command?.Execute(text);
     }
 }
 
