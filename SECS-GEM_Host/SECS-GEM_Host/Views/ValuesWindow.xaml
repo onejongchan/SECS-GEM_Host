@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
         xmlns:v="clr-namespace:SECS_GEM_Host.Views"
-        Title="SV, EC 여러 개 확인" Width="1160" Height="620" MinWidth="900" MinHeight="360" WindowStartupLocation="CenterOwner"
+        Title="SV, EC 여러 개 확인" Width="1160" Height="620" MinWidth="1020" MinHeight="360" WindowStartupLocation="CenterOwner"
         FontFamily="Malgun Gothic" FontSize="12" Background="{StaticResource ChromeBrush}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
         FocusManager.FocusedElement="{Binding ElementName=svids}">
     <!-- DataContext: ValuesViewModel. 왼쪽에 적은 ID가 그대로 오른쪽 표의 줄이 된다 -->
@@ -112,6 +112,10 @@
                     <DockPanel>
                         <Border Style="{StaticResource Caption}">
                             <DockPanel LastChildFill="False">
+                                <RadioButton GroupName="ValueFilter" Style="{StaticResource ToolToggle}" Content="전체" IsChecked="{Binding Filter, Converter={StaticResource Is}, ConverterParameter=All}"/>
+                                <RadioButton GroupName="ValueFilter" Style="{StaticResource ToolToggle}" Content="SV" IsChecked="{Binding Filter, Converter={StaticResource Is}, ConverterParameter=SV}"/>
+                                <RadioButton GroupName="ValueFilter" Style="{StaticResource ToolToggle}" Content="EC" IsChecked="{Binding Filter, Converter={StaticResource Is}, ConverterParameter=EC}"/>
+                                <Rectangle Style="{StaticResource ToolLine}"/>
                                 <CheckBox Content="문제만" VerticalAlignment="Center" Margin="4,0" IsChecked="{Binding OnlyProblems}" ToolTip="기대값이나 범위와 다른 줄, 장비에 없는 ID, 읽지 못한 줄만 보입니다"/>
                                 <CheckBox Content="있는 것만" VerticalAlignment="Center" Margin="8,0,4,0" IsChecked="{Binding OnlyThere}"
                                           ToolTip="장비가 값을 준 줄만 보입니다. 1-10000처럼 넓게 적고 읽으면 그 가운데 어떤 ID가 있는지 찾을 수 있습니다"/>
@@ -137,6 +141,8 @@
                                 <ContextMenu>
                                     <MenuItem Header="복사" Command="ApplicationCommands.Copy" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                     <MenuItem Header="지우기" InputGestureText="Delete" Command="{Binding RemoveCommand}"
+                                              CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                    <MenuItem Header="기대값 지우기" Command="{Binding ClearExpectedCommand}"
                                               CommandParameter="{Binding PlacementTarget.SelectedItems, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>

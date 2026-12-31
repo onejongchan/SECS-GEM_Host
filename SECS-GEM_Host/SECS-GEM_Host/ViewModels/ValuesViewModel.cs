@@ -126,7 +126,10 @@ public sealed partial class ValuesViewModel : ObservableObject
 
     [ObservableProperty] ValueLine? selected;
 
-    /// <summary>표에 보일 줄: 고칠 것이 있는 줄만, 값을 받은 줄만, 한 번이라도 바뀐 줄만, ID나 이름이나 판정에 이 글이 있는 줄만.</summary>
+    /// <summary>표에 보일 종류: 전체, SV만, EC만. [읽기]는 보이지 않는 것도 모두 읽는다.</summary>
+    [ObservableProperty] IdFilter filter;
+
+    /// <summary>그 가운데 보일 줄: 고칠 것이 있는 줄만, 값을 받은 줄만, 한 번이라도 바뀐 줄만, ID나 이름이나 판정에 이 글이 있는 줄만.</summary>
     [ObservableProperty] bool onlyProblems;
     [ObservableProperty] bool onlyThere;
     [ObservableProperty] bool onlyChanged;
@@ -242,6 +245,13 @@ public sealed partial class ValuesViewModel : ObservableObject
         var gone = lines.Cast<ValueLine>().ToLookup(line => line.Row.Kind, line => line.Row.Id);
         if (gone.Contains(IdKind.SV)) Svids = IdList.Without(Svids, gone[IdKind.SV]);
         if (gone.Contains(IdKind.EC)) Ecids = IdList.Without(Ecids, gone[IdKind.EC]);
+    }
+
+    /// <summary>표에서 고른 줄의 기대값을 비운다.</summary>
+    [RelayCommand]
+    void ClearExpected(IList lines)
+    {
+        foreach (var line in lines.Cast<ValueLine>().ToList()) line.Expected = "";
     }
 
     bool CanRead() => !IsReading && _lines.Count > 0;
@@ -397,6 +407,8 @@ public sealed partial class ValuesViewModel : ObservableObject
 
     partial void OnEcidsChanged(string value) => FindLines();
 
+    partial void OnFilterChanged(IdFilter value) => ShowLines();
+
     partial void OnOnlyProblemsChanged(bool value) => ShowLines();
 
     partial void OnOnlyThereChanged(bool value) => ShowLines();
@@ -419,17 +431,21 @@ public sealed partial class ValuesViewModel : ObservableObject
         _isEdited = true;
         var before = _lines.ToHashSet();
         _lines = IdList.ParseIds(Svids).Select(id => Find(IdKind.SV, id)).Concat(IdList.ParseIds(Ecids).Select(id => Find(IdKind.EC, id))).Distinct().ToList();
-        if (_lines.Any(line => !before.Contains(line))) (OnlyProblems, OnlyThere, OnlyChanged, SearchText) = (false, false, false, "");
+        var added = _lines.Where(line => !before.Contains(line)).ToList();
+        if (added.Count > 0) (OnlyProblems, OnlyThere, OnlyChanged, SearchText) = (false, false, false, "");
+        if (!added.All(IsShownKind)) Filter = IdFilter.All;
         ReadCommand.NotifyCanExecuteChanged();
         ShowSummary();
         ShowLines();
     }
 
+    bool IsShownKind(ValueLine line) => Filter == IdFilter.All || $"{Filter}" == $"{line.Row.Kind}";
+
     // 표를 맞춘다. 몇 줄만 바뀌면 그 줄만 넣고 뺀다: 고른 줄과 스크롤이 움직이지 않게. keep은 맞지 않아도 둘 줄이다: 기대값을 적는 사이에 줄이 사라지지 않게
     void ShowLines(ValueLine? keep = null)
     {
         var search = SearchText.Trim();
-        bool IsWanted(ValueLine line) => (!OnlyProblems || line.Passed == false) && (!OnlyThere || line.Value != null) && (!OnlyChanged || line.ChangedAt != null)
+        bool IsWanted(ValueLine line) => IsShownKind(line) && (!OnlyProblems || line.Passed == false) && (!OnlyThere || line.Value != null) && (!OnlyChanged || line.ChangedAt != null)
                                          && (search.Length == 0 || $"{line.Row.Id} {line.Name} {line.Note}".Contains(search, StringComparison.OrdinalIgnoreCase));
         var wanted = _lines.Where(line => line == keep || IsWanted(line)).ToList();
         var (there, kept) = (Lines.ToHashSet(), wanted.ToHashSet());
