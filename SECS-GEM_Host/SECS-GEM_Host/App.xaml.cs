@@ -52,18 +52,19 @@ namespace SECS_GEM_Host
                 .AddSingleton<JobsViewModel>()
                 .AddSingleton<HistoryViewModel>()
                 .AddTransient<SendTarget>() // 수동 송신, 목록 화면과 값 확인 창이 따로 고른다
+                .AddTransient<CommLogViewModel>() // 수동 송신과 통신 로그 창이 따로 찾고 고른다
                 .AddSingleton<ManualSendViewModel>()
                 .AddSingleton<ValuesViewModel>()
                 .AddSingleton<IdListViewModel>()
                 .AddSingleton<MainViewModel>()
                 .AddSingleton<MainWindow>()
                 .BuildServiceProvider();
-            var log = services.GetRequiredService<UiLogAppender>();
-            Repository.Root.AddAppender(log);
+            UiLogAppender? log = null;
             var before = MainWindow; // 바꾸는 창. 처음이면 null (새로 만드는 창이 곧 MainWindow가 된다)
             MainWindow window;
             try
             {
+                Repository.Root.AddAppender(log = services.GetRequiredService<UiLogAppender>());
                 window = services.GetRequiredService<MainWindow>();
                 _folders.Last = project;
             }

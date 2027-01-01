@@ -46,8 +46,8 @@ public sealed partial class MessagesViewModel : ObservableObject
     /// <summary>검색어로 거른 목록.</summary>
     public ICollectionView List { get; }
 
-    /// <summary>새 메시지를 만들 표준 메시지 목록.</summary>
-    public IReadOnlyList<MessageSpec> Catalog => MessageCatalog.All;
+    /// <summary>새 메시지를 만들 표준 메시지 목록. 맵을 싣는 회신(S14F2)도 있다.</summary>
+    public IReadOnlyList<MessageSpec> Catalog { get; } = MessageCatalog.All.Concat(MessageCatalog.Replies).OrderBy(spec => spec.Message.Stream).ThenBy(spec => spec.Message.Function).ToArray();
 
     public IReadOnlyList<SecsFormat> Formats => Options.Formats;
 
@@ -159,6 +159,13 @@ public sealed partial class MessagesViewModel : ObservableObject
         catch (Exception ex) { e.SendResult = $"{message.Name} 송신 실패: {ex.Message}"; }
     }
 
+    /// <summary>맵을 창에서 고친다. [확인]을 누르면 그 XML, 아니면 null.</summary>
+    internal string? EditMap(SubstrateMap map, string title)
+    {
+        var edited = new MapViewModel(new[] { map }, true, title, _dialogs);
+        return _dialogs.Edit(edited) ? edited.Map.ToString() : null;
+    }
+
     /// <summary>다른 화면으로 가기 전에: 저장하지 않은 변경이 있으면 물어본다. 계속해도 되면 true.</summary>
     public bool ConfirmLeave()
     {
@@ -185,8 +192,21 @@ public sealed partial class MessagesViewModel : ObservableObject
         var scenario = _store.Scenarios.FirstOrDefault(s => s.Steps.Any(step => step.Kind == StepKind.Send && step.Message == (e.OriginalName ?? e.Preset.Name)));
         var values = new Dictionary<string, string>();
         foreach (var v in scenario?.Variables ?? new()) values[v.Variable.Trim()] = v.Value;
-        e.LookupSource = scenario != null ? $"변수는 '{scenario.Name}'의 처음 값" : e.AutoReply ? "" : "이 설정을 쓰는 시나리오가 없어 변수를 채우지 못합니다.";
-        return name => values.TryGetValue(name, out var value) ? value : null;
+        var names = e.ValueNames().ToLookup(ScenarioText.IsPath);
+        e.LookupSource = string.Join(" ", new[]
+        {
+            names[true].Any() && e.IsReply ? $"{string.Join(", ", names[true].Distinct().Select(path => $"{{{path}}}"))}은(는) 받은 메시지의 항목입니다. 보낼 때 채우고, 여기에는 표준 예제의 값이 보입니다." : "",
+            !names[false].Any() ? "" : scenario != null ? $"변수는 '{scenario.Name}'의 처음 값입니다." : "이 설정을 쓰는 시나리오가 없어 변수를 채우지 못합니다.",
+        }.Where(text => text.Length > 0));
+        var asked = AskedItems(e.Preset, scenario?.Role ?? _store.Settings.Role);
+        return name => values.TryGetValue(name, out var value) ? value : asked(name);
+    }
+
+    /// <summary>회신의 값에 쓴 {3.1}을 미리 볼 때 쓸, 상대가 보내는 표준 메시지의 항목.</summary>
+    internal static Func<string, string?> AskedItems(MessagePreset reply, ScenarioRole role)
+    {
+        var asked = reply.Function > 0 && reply.Function % 2 == 0 ? MessageCatalog.Sample(reply.Stream, (byte)(reply.Function - 1), fromEquipment: role == ScenarioRole.Host) : null;
+        return path => ScenarioText.Find(asked?.Item, path) is { } item ? ScenarioText.ValueText(item) : null;
     }
 
     bool TrySave()
@@ -261,7 +281,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] string function;
     [ObservableProperty] bool wait;
     [ObservableProperty] bool autoReply;
-    [ObservableProperty] ItemRowViewModel? selectedRow;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(EditMapCommand))]
+    ItemRowViewModel? selectedRow;
+
     [ObservableProperty] string template = "";
     [ObservableProperty] string preview = "";
     [ObservableProperty] string lookupSource = "";
@@ -379,13 +402,26 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         IsDirty = true;
     }
 
-    /// <summary>SML(값만, {변수} 없이)로 본문을 바꾼다. 항목 이름은 새로 붙인다.</summary>
+    bool CanEditMap(ItemRowViewModel? row) => (row ?? SelectedRow) is { Format: SecsFormat.A };
+
+    /// <summary>고른 A 항목의 맵 XML(E142, G85)을 창에서 고친다. 맵이 없으면 새 맵을 만들어 넣는다.</summary>
+    [RelayCommand(CanExecute = nameof(CanEditMap))]
+    void EditMap(ItemRowViewModel? row)
+    {
+        row ??= SelectedRow!;
+        var map = SubstrateMap.Find(row.Value) ?? SubstrateMap.Create(MapFormat.E142, "Integer2", "Strip", IsReply ? "{3.1}" : "", 5, 20);
+        if (_owner.EditMap(map, $"맵 편집, {Preset.Name}") is { } xml) row.Value = xml;
+    }
+
+    /// <summary>SML(값만, {변수} 없이)로 본문을 바꾼다. S14F2 같은 이름이 있으면 메시지도 그것으로 바꾼다. 항목 이름은 새로 붙인다.</summary>
     [RelayCommand]
     void ImportSml()
     {
         try
         {
-            Preset.Body = string.IsNullOrWhiteSpace(SmlText) ? null : PresetItem.From(Item.Parse(SmlText));
+            var (body, named) = SmlInput.Read(SmlText);
+            Preset.Body = body == null ? null : PresetItem.From(body);
+            if (named != null) (Stream, Function, Wait) = (named.Stream.ToString(), named.Function.ToString(), named.ReplyExpected);
             SendResult = "";
         }
         catch (FormatException ex)
@@ -401,6 +437,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     internal void RowChanged(ItemRowViewModel row, bool structure)
     {
         IsDirty = true;
+        EditMapCommand.NotifyCanExecuteChanged(); // 형식이 바뀌었을 수 있다
         if (structure) Rebuild(row.Item);
         else Refresh();
     }
@@ -410,15 +447,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     {
         foreach (var row in Rows) row.Validate();
         Template = Preset.Id + (Preset.Body == null ? "" : Environment.NewLine + Render(Preset.Body, 0));
-        var (lookup, received) = (_owner.Lookup(this), AutoReply ? ValueNames().Where(ScenarioText.IsPath).Select(path => $"{{{path}}}").Distinct().ToList() : new());
-        try { Preview = received.Count > 0 ? $"받은 메시지의 항목으로 채웁니다: {string.Join(", ", received)}" : Preset.Build(lookup).ToString(); }
+        try { Preview = Preset.Build(_owner.Lookup(this)).ToString(); }
         catch (FormatException ex) { Preview = $"아직 채울 수 없음: {ex.Message}"; }
         var used = _owner.Usages(OriginalName ?? Preset.Name);
         Usages = used.Count == 0 ? "없음" : string.Join(Environment.NewLine, used);
     }
 
-    // 값에 쓴 {이름}들
-    IEnumerable<string> ValueNames() => Rows.SelectMany(row => ScenarioText.Names(row.Item.Value));
+    /// <summary>값에 쓴 {이름}들.</summary>
+    internal IEnumerable<string> ValueNames() => Rows.SelectMany(row => ScenarioText.Names(row.Item.Value));
 
     void Edit(Action change)
     {
@@ -468,6 +504,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 public sealed partial class ItemRowViewModel : ObservableObject
 {
     readonly PresetEditorViewModel _owner;
+    string? _mapText;
 
     [ObservableProperty] string name;
     [ObservableProperty] SecsFormat format;
@@ -502,6 +539,19 @@ public sealed partial class ItemRowViewModel : ObservableObject
     /// <summary>L의 값 칸에 쓰는 하위 항목 수.</summary>
     public string ListCount => $"항목 {Item.Items.Count}개";
 
+    /// <summary>값이 맵 XML이면 줄인 글, 아니면 빈 글자. 예: E142 맵 5행 x 20열, 양품 97/100</summary>
+    public string MapText => _mapText ??= Format == SecsFormat.A ? SubstrateMap.Find(Value)?.Summary ?? "" : "";
+
+    /// <summary>값을 글로 적는 칸인가: L은 항목 수를, 맵은 줄인 글을 보인다.</summary>
+    public bool IsText => !IsList && MapText.Length == 0;
+
+    /// <summary>값 칸의 글. 맵일 때는 칸이 숨으므로 비우고, 숨은 칸이 맵을 지우지 못하게 한다: 숨은 칸도 긴 글을 넣으면 화면이 멈춘다.</summary>
+    public string Typed
+    {
+        get => IsText ? Value : "";
+        set { if (IsText) Value = value; }
+    }
+
     /// <summary>설정 방식: 고정값, 또는 실행할 때 채우는 변수. L은 비운다.</summary>
     public string Mode => IsList ? "" : ScenarioText.Names(Value).Any() ? "변수" : "고정값";
 
@@ -517,6 +567,7 @@ public sealed partial class ItemRowViewModel : ObservableObject
         bool structure = oldValue == SecsFormat.L || newValue == SecsFormat.L;
         if (newValue == SecsFormat.L) Item.Value = "";
         else if (oldValue == SecsFormat.L) Item.Items.Clear();
+        FindMap();
         _owner.RowChanged(this, structure);
     }
 
@@ -524,7 +575,16 @@ public sealed partial class ItemRowViewModel : ObservableObject
     {
         Item.Value = value;
         OnPropertyChanged(nameof(Mode));
+        FindMap();
         _owner.RowChanged(this, structure: false);
+    }
+
+    void FindMap()
+    {
+        _mapText = null;
+        OnPropertyChanged(nameof(MapText));
+        OnPropertyChanged(nameof(IsText));
+        OnPropertyChanged(nameof(Typed));
     }
 
     partial void OnUnitChanged(string value)

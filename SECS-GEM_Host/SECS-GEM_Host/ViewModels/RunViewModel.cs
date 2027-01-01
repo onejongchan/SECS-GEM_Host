@@ -216,6 +216,8 @@ public sealed class StepDetailViewModel
 
     public string Message { get; }
 
+    public bool HasMap => MapViewModel.IsIn(Message);
+
     public List<JudgementRow> Judgements { get; }
 
     public List<string> Values { get; }

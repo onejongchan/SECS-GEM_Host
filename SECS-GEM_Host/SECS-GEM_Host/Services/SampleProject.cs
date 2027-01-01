@@ -1,4 +1,5 @@
 using SecsGem;
+using SecsGem.Simulation;
 using SecsGem.Simulation.Lots;
 using SecsGem.Simulation.Scenarios;
 using static SecsGem.SecsFormat;
@@ -97,6 +98,25 @@ public static class SampleProject
             yield return Preset($"S6F11 Kerf Check End / {name}", $"장비 역할: Kerf 검사 끝 이벤트 (CEID 8, RPTID 101). Kerf 폭 {kerf} mm.", 6, 11, true,
                 List("", Val(U4, "DATAID", "21"), Val(U4, "CEID", "8"), List("리포트 목록",
                     List("", Val(U4, "RPTID", "101"), List("값 목록", Val(U1, "V[1] 채널", "1"), Val(A, "V[2] 블레이드 축", "Z1"), Val(F8, "V[3] Kerf 폭", kerf, "mm"))))));
+        yield return Preset("S14F2 맵 보내기", "장비의 맵 요청(S14F1)에 회신. OBJID와 맵의 ID는 장비가 물은 Strip ID({3.1})로 채운다. 자동 회신을 켜면 시나리오 없이도 이 맵으로 답한다.", 14, 2, false,
+            List("", List("오브젝트 목록", List("", Val(A, "OBJID (Strip ID)", "{3.1}"), Map("{3.1}", bad: 3))), List("결과", Val(U1, "OBJACK", "0"), List("오류 목록"))));
+        yield return Preset("S14F2 없는 맵", "맵 요청에 OBJACK 1로 회신. 장비가 맵 없이 어떻게 하는지 볼 때 쓴다.", 14, 2, false,
+            List("", List("오브젝트 목록"), List("결과", Val(U1, "OBJACK", "1"), List("오류 목록", List("", Val(U4, "ERRCODE", "3"), Val(A, "ERRTEXT", "Unknown StripMap {3.1}"))))));
+        yield return Preset("S14F4 맵 받음", "장비가 올린 맵(S14F3)에 OBJACK 0으로 회신.", 14, 4, false,
+            List("", List("오브젝트 목록", List("", Val(A, "OBJID (Strip ID)", "{3.1}"), List("속성 목록"))), List("결과", Val(U1, "OBJACK", "0"), List("오류 목록"))));
+        yield return Preset("S14F1 맵 요청", "장비 역할: Strip {StripId}의 맵을 묻는다.", 14, 1, true,
+            List("", Val(A, "OBJSPEC", ""), Val(A, "OBJTYPE", "StripMap"), List("OBJID 목록", Val(A, "OBJID (Strip ID)", "{StripId}")),
+                List("찾는 조건", List("", Val(A, "ATTRID", "SubstrateType"), Val(A, "ATTRDATA", "Strip"), Val(U1, "ATTRRELN", "0"))), List("ATTRID 목록", Val(A, "ATTRID", "MapData"))));
+        yield return Preset("S14F3 결과 맵 올리기", "장비 역할: 작업을 마친 Strip {StripId}의 맵을 올린다.", 14, 3, true,
+            List("", Val(A, "OBJSPEC", ""), Val(A, "OBJTYPE", "StripMap"), List("OBJID 목록", Val(A, "OBJID (Strip ID)", "{StripId}")), Map("{StripId}", bad: 5)));
+    }
+
+    // 맵 하나를 실은 속성 목록. bad는 불량으로 둘 칸 수
+    static PresetItem Map(string id, int bad)
+    {
+        var map = SubstrateMap.Create(MapFormat.E142, "Integer2", "Strip", id, 5, 20);
+        map.Fill(1, 4, 1, 3 + bad, "0002");
+        return List("속성 목록", List("", Val(A, "ATTRID", "MapData"), Val(A, "ATTRDATA (맵 XML)", map.ToString())));
     }
 
     static IEnumerable<Scenario> Scenarios()
@@ -190,6 +210,40 @@ public static class SampleProject
                 Wait("04", "S6F12", "05", "06", "ACKC6 0 확인", Cond("{0}", CompareOp.Equal, "0")),
                 End("05", EndResult.Pass, "모의 응답 완료"),
                 End("06", EndResult.Fail, "호스트 응답 이상"),
+            },
+        };
+        yield return new Scenario
+        {
+            Name = "스트립 맵",
+            Description = "장비가 S14F1로 물은 Strip의 맵을 S14F2로 보내고, 작업한 뒤 S14F3으로 올린 결과 맵의 크기를 확인한다. 장비 역할의 [장비 모의 응답 / 스트립 맵]과 짝. 맵은 메시지 화면의 [S14F2 맵 보내기]에서 고친다.",
+            Steps =
+            {
+                Wait("01", "S14F1", "02", "07", "장비의 맵 요청", Cond("{2}", CompareOp.Equal, "StripMap")).Timeout(60).Capture(Var("StripId", "{3.1}")),
+                Send("02", "S14F2 맵 보내기", "03", "맵 보내기"),
+                Wait("03", "S14F3", "04", "08", "장비가 올린 결과 맵", Cond("{2}", CompareOp.Equal, "StripMap"), Cond("{3.1}", CompareOp.Equal, "{StripId}")).Timeout(60).Capture(Var("Good", "{4.1.2.Good}")),
+                Send("04", "S14F4 맵 받음", "05", "OBJACK 0 회신"),
+                If("05", "06", "09", "결과 맵의 크기가 보낸 맵과 같은가?", Cond("{03:4.1.2.Rows}", CompareOp.Equal, "{02:1.1.2.1.2.Rows}"), Cond("{03:4.1.2.Columns}", CompareOp.Equal, "{02:1.1.2.1.2.Columns}")),
+                End("06", EndResult.Pass, "맵을 주고받음"),
+                End("07", EndResult.Fail, "맵 요청이 오지 않음 (60초)"),
+                End("08", EndResult.Fail, "결과 맵이 오지 않음 (60초)"),
+                End("09", EndResult.Fail, "결과 맵의 크기가 다름"),
+            },
+        };
+        yield return new Scenario
+        {
+            Name = "장비 모의 응답 / 스트립 맵",
+            Role = ScenarioRole.Equipment,
+            Description = "장비 역할: S14F1로 맵을 묻고, 받은 맵의 ID와 양품 수를 확인한 뒤 S14F3으로 결과 맵을 올린다.",
+            Variables = { Var("StripId", "STRIP-000001") },
+            Steps =
+            {
+                Send("01", "S14F1 맵 요청", "02", "맵 요청"),
+                Wait("02", "S14F2", "03", "06", "OBJACK 0과 맵의 ID 확인", Cond("{2.1}", CompareOp.Equal, "0"), Cond("{1.1.2.1.2.Id}", CompareOp.Equal, "{StripId}")).Capture(Var("Good", "{1.1.2.1.2.Good}")),
+                Send("03", "S14F3 결과 맵 올리기", "04", "결과 맵 올리기"),
+                Wait("04", "S14F4", "05", "07", "OBJACK 0 확인", Cond("{2.1}", CompareOp.Equal, "0")),
+                End("05", EndResult.Pass, "맵을 주고받음"),
+                End("06", EndResult.Fail, "맵을 받지 못함"),
+                End("07", EndResult.Fail, "결과 맵을 받지 않음"),
             },
         };
     }

@@ -29,6 +29,7 @@
         <v:OutcomeTextConverter x:Key="OutcomeText"/>
         <v:OutcomeBrushConverter x:Key="OutcomeBrush" Passed="{StaticResource PassBrush}" Failed="{StaticResource FailBrush}"/>
         <v:SymbolConverter x:Key="Symbol"/>
+        <v:ShortenConverter x:Key="Shorten"/>
 
         <!-- 단계 종류: 흐름도와 같은 기호와 이름 (단계 추가 단추, 메뉴) -->
         <DataTemplate DataType="{x:Type vm:PaletteItem}">
@@ -312,6 +313,12 @@
                     <Setter Property="Background" Value="{StaticResource SelectBrush}"/>
                     <Setter Property="Foreground" Value="Black"/>
                 </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 표의 값 칸: 방금 읽은 값이 바뀌었으면 노랗게 -->
+        <Style x:Key="ChangedCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsChanged}" Value="True"><Setter Property="Background" Value="{StaticResource HoldFillBrush}"/></DataTrigger>
             </Style.Triggers>
         </Style>
         <!-- 칸마다 입력칸을 둔 표: Tab은 입력칸에만 선다. EditRowsBehavior와 함께 쓴다. 칸의 스타일은 CellStyle로 주면 바로 위의 스타일에 밀려 듣지 않는다 -->

@@ -26,8 +26,13 @@
                         <ComboBox ItemsSource="{Binding MessageNames}" SelectedItem="{Binding Message}" AutomationProperties.Name="보낼 메시지 설정"
                                   ToolTip="짝수 Function(S2F42, S6F12 등)은 받은 W 메시지에 대한 회신으로 보냅니다"/>
                     </DockPanel>
-                    <Border Style="{StaticResource Section}"><TextBlock Style="{StaticResource CaptionText}" Text="보낼 메시지" ToolTip="변수는 처음 값으로 채웠습니다"/></Border>
-                    <TextBox Style="{StaticResource Code}" Text="{Binding Preview, Mode=OneWay}" MaxHeight="300" AutomationProperties.Name="송신 미리보기"/>
+                    <Border Style="{StaticResource Section}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="맵 보기" Command="{Binding ShowMapCommand}" Visibility="{Binding HasMap, Converter={StaticResource Visible}}"/>
+                            <TextBlock Style="{StaticResource CaptionText}" Text="보낼 메시지" ToolTip="변수는 처음 값으로 채웠습니다"/>
+                        </DockPanel>
+                    </Border>
+                    <TextBox Style="{StaticResource Code}" Text="{Binding Preview, Mode=OneWay, Converter={StaticResource Shorten}}" MaxHeight="300" AutomationProperties.Name="송신 미리보기"/>
                 </StackPanel>
 
                 <!-- 수신 대기 -->
@@ -151,14 +156,19 @@
                                 </DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="형식" Binding="{Binding Format}" Width="44" Visibility="{Binding Visibility, Source={x:Reference waitFields}}"/>
-                            <DataGridTextColumn Header="값" Binding="{Binding Value}" Width="*" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTextColumn Header="값" Binding="{Binding Text}" Width="*" ElementStyle="{StaticResource LongText}"/>
                             <DataGridTemplateColumn Header="넣기" Width="Auto" Visibility="{Binding Visibility, Source={x:Reference conditionFields}}">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
-                                            <Button MinHeight="20" Padding="6,0" Margin="0,0,3,0" Content="조건" ToolTip="이 값을 조건으로 넣습니다"
-                                                    Visibility="{Binding DataContext.HasConditions, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}"
-                                                    Command="{Binding DataContext.UseAsConditionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                            <Grid>
+                                                <Button MinHeight="20" Padding="6,0" Margin="0,0,3,0" Content="조건" ToolTip="이 값을 조건으로 넣습니다"
+                                                        Visibility="{Binding DataContext.HasConditions, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}"
+                                                        Command="{Binding DataContext.UseAsConditionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                                <!-- 맵의 XML은 통째로 견주지 않는다: 조건에는 그 아래의 Good, Bin(...)을 쓴다 -->
+                                                <Button MinHeight="20" Padding="6,0" Margin="0,0,3,0" Content="맵" ToolTip="맵을 창으로 봅니다" Visibility="{Binding Map, Converter={StaticResource Visible}}"
+                                                        Command="{Binding DataContext.ShowMapCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                            </Grid>
                                             <Button MinHeight="20" Padding="6,0" Margin="0" Content="변수" ToolTip="이 항목을 변수에 저장합니다"
                                                     Visibility="{Binding DataContext.IsWait, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}"
                                                     Command="{Binding DataContext.UseAsVariableCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>

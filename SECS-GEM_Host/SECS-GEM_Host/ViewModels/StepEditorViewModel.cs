@@ -30,7 +30,10 @@ public sealed partial class StepEditorViewModel : ObservableObject
 
     /// <summary>[단계 추가]로 넣는 단계를 거짓(실패) 쪽에 둔다. 단계를 고를 때마다 꺼진 채로 시작한다.</summary>
     [ObservableProperty] bool addToElse;
-    [ObservableProperty] string preview = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMap))]
+    string preview = "";
+
     [ObservableProperty] string hintSource = "";
     [ObservableProperty] string checkResult = "";
 
@@ -60,6 +63,9 @@ public sealed partial class StepEditorViewModel : ObservableObject
     public string Header => $"{Step.Id} {Options.KindText(Step.Kind)}";
 
     public bool IsSend => Step.Kind == StepKind.Send;
+
+    /// <summary>보낼 메시지에 맵이 들어 있다.</summary>
+    public bool HasMap => MapViewModel.IsIn(Preview);
 
     public bool IsWait => Step.Kind == StepKind.Wait;
 
@@ -228,6 +234,9 @@ public sealed partial class StepEditorViewModel : ObservableObject
     void OpenMessage() => _owner.OpenMessage(Message);
 
     [RelayCommand]
+    void ShowMap() => _owner.ShowMap(IsSend ? Preview : _owner.SampleMessage(Step).Message?.ToString() ?? "");
+
+    [RelayCommand]
     void Delete() => _owner.DeleteStepCommand.Execute(null);
 
     /// <summary>고친 것을 알린다. typing은 글을 친 입력칸: 이어서 친 글은 한 번에 취소한다.</summary>
@@ -247,8 +256,8 @@ public sealed partial class StepEditorViewModel : ObservableObject
         {
             var (source, message, _) = _owner.SampleMessage(Step);
             HintSource = source;
-            foreach (var (path, item) in ScenarioText.Walk(message?.Item))
-                Hints.Add(new PathHint($"{{{path}}}", item.Format == SecsFormat.L ? $"L [{item.Count}]" : ScenarioText.ValueText(item), item.Format.ToString(), "V" + path.Replace('.', '_')));
+            foreach (var (path, item) in ScenarioText.WalkMaps(message?.Item))
+                Hints.Add(new PathHint($"{{{path}}}", item.Format == SecsFormat.L ? $"L [{item.Count}]" : ScenarioText.ValueText(item), item.Format.ToString(), NameOf(path)) { Map = SubstrateMap.Find(item) });
         }
         else if (IsIf || Step.Kind == StepKind.SetVariable)
         {
@@ -265,6 +274,9 @@ public sealed partial class StepEditorViewModel : ObservableObject
         change();
         Changed(typing == null ? null : (this, typing));
     }
+
+    // 3.1.2는 V3_1_2, 맵의 값 4.1.2.Bin(0002)는 MapBin0002
+    static string NameOf(string path) => path.LastIndexOf('.') is var dot && path[(dot + 1)..] is var last && char.IsLetter(last[0]) ? "Map" + string.Concat(last.Where(char.IsLetterOrDigit)) : "V" + path.Replace('.', '_');
 
     static double Number(string text) => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value >= 0 ? value : 0;
 }
@@ -342,4 +354,11 @@ public sealed partial class AssignmentRow : ObservableObject
 }
 
 /// <summary>경로 힌트: {3.1.2.3} = 0.053 (F8).</summary>
-public sealed record PathHint(string Placeholder, string Value, string Format, string SuggestedName);
+public sealed record PathHint(string Placeholder, string Value, string Format, string SuggestedName)
+{
+    /// <summary>항목에 든 맵. 맵이 아니면 null.</summary>
+    public SubstrateMap? Map { get; init; }
+
+    /// <summary>표에 보일 값. 맵의 XML은 길어서 크기와 양품 수를 보인다.</summary>
+    public string Text => Map?.Summary ?? Value;
+}

@@ -15,6 +15,17 @@
                 <Button Style="{StaticResource Tool}" Content="값 다시 읽기" Command="{Binding ReadValuesCommand}" ToolTip="S1F3과 S2F13만 다시 보냅니다"/>
                 <Button Style="{StaticResource Tool}" Tag="{StaticResource StopIcon}" Content="중지" Command="{Binding StopCommand}"/>
                 <Rectangle Style="{StaticResource ToolLine}"/>
+                <CheckBox Content="계속 읽기" VerticalAlignment="Center" Margin="4,0,8,0" IsChecked="{Binding IsRepeating}"
+                          ToolTip="멈출 때까지 SV와 EC의 값을 다시 읽습니다. 바뀐 값은 노랗게 보입니다. 목록을 읽기 전이면 목록부터 읽습니다"/>
+                <TextBox Width="36" VerticalAlignment="Center" TextAlignment="Right" AutomationProperties.Name="읽는 간격" ToolTip="1 이상의 정수">
+                    <TextBox.Text>
+                        <Binding Path="Seconds" UpdateSourceTrigger="PropertyChanged">
+                            <Binding.ValidationRules><v:CountRule/></Binding.ValidationRules>
+                        </Binding>
+                    </TextBox.Text>
+                </TextBox>
+                <TextBlock Text="초마다" VerticalAlignment="Center" Margin="4,0"/>
+                <Rectangle Style="{StaticResource ToolLine}"/>
                 <Button Style="{StaticResource Tool}" Content="SV, EC 여러 개 확인" Command="{Binding OpenValuesCommand}"
                         ToolTip="SVID와 ECID를 여러 개 적거나 붙여 넣어 값을 한 번에 읽는 창을 엽니다. 몇 초마다 계속 읽거나 기대값과 견줄 수도 있습니다. 아래 표에서 고른 줄은 마우스 오른쪽 클릭으로 넣습니다"/>
                 <Rectangle Style="{StaticResource ToolLine}"/>
@@ -22,7 +33,7 @@
                 <Button Style="{StaticResource Tool}" Content="열기" Command="{Binding OpenReferenceCommand}"
                         ToolTip="고객사 사양이나 지난번에 내보낸 목록(CSV)과 비교합니다. 첫 줄에 구분, ID, 이름, 단위, 형식 같은 열 이름이 있어야 하고, 비운 칸은 비교하지 않습니다"/>
                 <Button Style="{StaticResource Tool}" Content="닫기" Command="{Binding CloseReferenceCommand}"/>
-                <TextBlock Text="{Binding ReferenceName}" VerticalAlignment="Center" Margin="4,0" MaxWidth="300" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="ReferenceName"/>
+                <TextBlock Style="{StaticResource LongText}" Text="{Binding ReferenceName}" VerticalAlignment="Center" Margin="4,0" MaxWidth="190" AutomationProperties.AutomationId="ReferenceName"/>
                 <Rectangle Style="{StaticResource ToolLine}"/>
                 <Button Style="{StaticResource Tool}" Content="CSV로 내보내기" Command="{Binding ExportCommand}" ToolTip="목록 전체와 판정을 저장합니다. 엑셀에서 고쳐 기준 목록으로 쓸 수 있습니다"/>
             </StackPanel>
@@ -51,7 +62,7 @@
             <Border Style="{StaticResource Pane}">
                 <DockPanel>
                     <Border Style="{StaticResource Caption}">
-                        <DockPanel LastChildFill="False">
+                        <DockPanel>
                             <RadioButton GroupName="IdFilter" Style="{StaticResource ToolToggle}" Content="전체" IsChecked="{Binding Filter, Converter={StaticResource Is}, ConverterParameter=All}"/>
                             <RadioButton GroupName="IdFilter" Style="{StaticResource ToolToggle}" Content="SV" IsChecked="{Binding Filter, Converter={StaticResource Is}, ConverterParameter=SV}"/>
                             <RadioButton GroupName="IdFilter" Style="{StaticResource ToolToggle}" Content="DV" IsChecked="{Binding Filter, Converter={StaticResource Is}, ConverterParameter=DV}"/>
@@ -60,13 +71,16 @@
                             <RadioButton GroupName="IdFilter" Style="{StaticResource ToolToggle}" Content="알람" IsChecked="{Binding Filter, Converter={StaticResource Is}, ConverterParameter=Alarm}"/>
                             <Rectangle Style="{StaticResource ToolLine}"/>
                             <CheckBox Content="문제만" VerticalAlignment="Center" Margin="4,0" IsChecked="{Binding OnlyProblems}"/>
-                            <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" Margin="16,0,0,0" AutomationProperties.AutomationId="ListSummary"/>
+                            <CheckBox Content="바뀐 것만" VerticalAlignment="Center" Margin="8,0,4,0" IsChecked="{Binding OnlyChanged}"
+                                      ToolTip="읽는 동안 값이 한 번이라도 바뀐 줄만 보입니다. 계속 읽기를 켜고 장비를 움직이면 무엇이 바뀌는지 찾을 수 있습니다. 목록 읽기를 누르면 처음부터 다시 봅니다"/>
                             <TextBox DockPanel.Dock="Right" Width="160" MinHeight="21" VerticalAlignment="Center" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}" AutomationProperties.Name="목록 검색"
                                      ToolTip="ID, 이름, 판정으로 찾기"/>
                             <TextBlock DockPanel.Dock="Right" Text="찾기" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" VerticalAlignment="Center" Margin="12,0,16,0" AutomationProperties.AutomationId="ListStatus"/>
+                            <TextBlock Style="{StaticResource LongText}" Text="{Binding Summary}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.AutomationId="ListSummary"/>
                         </DockPanel>
                     </Border>
-                    <v:BigTable ItemsSource="{Binding Lines}" IsSynchronizedWithCurrentItem="True" SelectionMode="Extended" AutomationProperties.Name="ID 목록">
+                    <v:BigTable ItemsSource="{Binding Lines}" SelectedItem="{Binding Selected}" SelectionMode="Extended" AutomationProperties.Name="ID 목록">
                         <i:Interaction.Behaviors>
                             <v:ShowSelectedBehavior/>
                             <v:RightClickRowBehavior/>
@@ -82,8 +96,10 @@
                             <DataGridTextColumn Header="ID" Binding="{Binding Row.Id}" SortMemberPath="Order" Width="80"/>
                             <DataGridTextColumn Header="이름" Binding="{Binding Row.Name}" Width="2*" MinWidth="120" ElementStyle="{StaticResource LongText}"/>
                             <DataGridTextColumn Header="단위" Binding="{Binding Row.Units}" Width="60"/>
-                            <DataGridTextColumn Header="형식" Binding="{Binding Row.Format}" Width="70"/>
-                            <DataGridTextColumn Header="값" Binding="{Binding Row.Value}" Width="*" MinWidth="80" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTextColumn Header="형식" Binding="{Binding Format}" Width="70"/>
+                            <DataGridTextColumn Header="값" Binding="{Binding Value}" Width="*" MinWidth="80" ElementStyle="{StaticResource LongText}" CellStyle="{StaticResource ChangedCell}"/>
+                            <DataGridTextColumn Header="이전 값" Binding="{Binding Previous}" Width="80" MinWidth="60" ElementStyle="{StaticResource LongText}"/>
+                            <DataGridTextColumn Header="바뀐 시각" Binding="{Binding ChangedAt, StringFormat=HH:mm:ss}" Width="68" MinWidth="68"/>
                             <DataGridTextColumn Header="최소" Binding="{Binding Row.Min}" Width="64"/>
                             <DataGridTextColumn Header="최대" Binding="{Binding Row.Max}" Width="64"/>
                             <DataGridTextColumn Header="기본값" Binding="{Binding Row.Default}" Width="64"/>

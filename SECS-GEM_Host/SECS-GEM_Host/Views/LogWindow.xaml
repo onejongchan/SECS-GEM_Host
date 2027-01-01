@@ -86,7 +86,7 @@
                 <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch"/>
                 <Border Grid.Row="2" Style="{StaticResource Pane}">
                     <Grid>
-                        <TextBox Style="{StaticResource Code}" Text="{Binding Sml, Mode=OneWay}" BorderThickness="0" AutomationProperties.Name="고른 메시지"/>
+                        <TextBox Style="{StaticResource Code}" Text="{Binding Sml, Mode=OneWay, Converter={StaticResource Shorten}}" BorderThickness="0" AutomationProperties.Name="고른 메시지"/>
                         <TextBlock Style="{StaticResource Note}" Margin="8,6" IsHitTestVisible="False" Text="줄을 고르면 메시지와 회신의 본문이 나옵니다."
                                    Visibility="{Binding Selected, Converter={StaticResource Visible}, ConverterParameter=!}"/>
                     </Grid>

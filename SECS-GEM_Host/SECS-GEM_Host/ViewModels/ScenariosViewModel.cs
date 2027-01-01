@@ -198,7 +198,7 @@ public sealed partial class ScenariosViewModel : ObservableObject
         var files = _dialogs.OpenFiles("통신 로그 (*.log;*.txt)|*.log;*.txt|모든 파일 (*.*)|*.*", _logs);
         if (files.Count == 0) return;
         _logs = System.IO.Path.GetDirectoryName(files[0])!;
-        var log = new LogViewModel(files, _settings.Role, _session.HostReply);
+        var log = new LogViewModel(files, _settings.Role, _session.LogReply());
         var reading = log.ReadAsync();
         bool chosen = _dialogs.Choose(log);
         await reading;
@@ -384,12 +384,17 @@ public sealed partial class ScenariosViewModel : ObservableObject
         _navigator.Current = Page.Messages;
     }
 
+    /// <summary>메시지 SML에 든 맵을 창으로 본다.</summary>
+    [RelayCommand]
+    internal void ShowMap(string sml) => MapViewModel.Show(sml, _dialogs);
+
     /// <summary>송신 단계 미리보기: 시나리오 변수의 처음 값으로 채운 메시지.</summary>
     internal string PreviewMessage(string name)
     {
         if (_store.FindMessage(name) is not { } preset) return name.Length == 0 ? "" : $"메시지 설정 '{name}'이(가) 없습니다.";
         var values = Working?.Variables.GroupBy(v => v.Variable.Trim()).ToDictionary(g => g.Key, g => g.Last().Value) ?? new();
-        try { return preset.Build(n => values.GetValueOrDefault(n)).ToString(); }
+        var asked = MessagesViewModel.AskedItems(preset, Working?.Role ?? ScenarioRole.Host);
+        try { return preset.Build(n => values.GetValueOrDefault(n) ?? asked(n)).ToString(); }
         catch (FormatException ex) { return $"{ex.Message}\n(변수 설정 단계나 수신 단계에서 채우는 값이면 실행할 때 채워집니다.)"; }
     }
 
@@ -398,8 +403,7 @@ public sealed partial class ScenariosViewModel : ObservableObject
     {
         if (!ScenarioText.TryParseName(step.Expect, out byte s, out byte f)) return ("기다릴 메시지를 S6F11처럼 쓰면 항목이 보입니다.", null, false);
         if (LastRun() is { } run && MessageOf(run, step) is { } received && received.Stream == s && received.Function == f) return ($"{run.Id}에서 받은 값", received, true);
-        var spec = MessageCatalog.All.FirstOrDefault(m => m.Message.Stream == s && m.Message.Function == f);
-        return spec == null ? ($"S{s}F{f}의 표준 예제가 없습니다.", null, false) : ("표준 예제 (실제 장비 값과 다를 수 있음)", spec.Message, false);
+        return MessageCatalog.Sample(s, f, fromEquipment: Working?.Role != ScenarioRole.Equipment) is { } sample ? ("표준 예제 (실제 장비 값과 다를 수 있음)", sample, false) : ($"S{s}F{f}의 표준 예제가 없습니다.", null, false);
     }
 
     /// <summary>그 실행에서 이 단계가 보내거나 받은 메시지.</summary>

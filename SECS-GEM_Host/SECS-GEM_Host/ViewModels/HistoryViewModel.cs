@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SecsGem;
+using SecsGem.Simulation;
 using SecsGem.Simulation.Scenarios;
 using SECS_GEM_Host.Services;
 
@@ -198,6 +199,11 @@ public sealed partial class HistoryViewModel : ObservableObject
         }
         foreach (var (path, x, y) in ScenarioText.Differences(before.Item, after.Item))
         {
+            if (SubstrateMap.Find(x) is { } old && SubstrateMap.Find(y) is { } map) // XML을 통째로 견주지 않고 맵의 값과 칸으로 보인다
+            {
+                foreach (var d in map.Differences(old)) yield return new CompareRow("데이터", $"{after.Name} {{{path}}} 맵 {d.Name}", d.Before, d.After, d.Name == "칸" ? "다름" : Difference(d.Before, d.After));
+                continue;
+            }
             bool sameFormat = x?.Format == y?.Format;
             string Value(SecsMessage message, Item? item)
             {

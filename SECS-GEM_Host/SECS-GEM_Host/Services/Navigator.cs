@@ -52,8 +52,17 @@ public interface IDialogs
     /// <summary>통신 로그에서 시나리오로 만들 메시지를 고르는 창. [만들기]를 눌렀으면 true.</summary>
     bool Choose(LogViewModel log);
 
+    /// <summary>메시지에 실을 맵을 고치는 창. [확인]을 눌렀으면 true.</summary>
+    bool Edit(MapViewModel map);
+
+    /// <summary>주고받은 맵을 보는 창을 연다. 닫기를 기다리지 않으므로 여러 개를 열어 견줄 수 있다.</summary>
+    void Show(MapViewModel map);
+
     /// <summary>"SV, EC 여러 개 확인" 창을 연다. 다른 창과 함께 쓰는 창이라 닫기를 기다리지 않는다. 열려 있으면 그 창을 앞으로 가져온다.</summary>
     void Show(ValuesViewModel values);
+
+    /// <summary>통신 로그 창을 연다. 열려 있으면 그 창을 앞으로 가져온다.</summary>
+    void Show(CommLogViewModel log);
 }
 
 public sealed class Dialogs : IDialogs
@@ -93,15 +102,26 @@ public sealed class Dialogs : IDialogs
 
     public bool Choose(LogViewModel log) => new LogWindow(log) { Owner = Owner }.ShowDialog() == true;
 
-    public void Show(ValuesViewModel values)
+    public bool Edit(MapViewModel map) => new MapWindow(map) { Owner = Owner }.ShowDialog() == true;
+
+    public void Show(MapViewModel map) => new MapWindow(map) { Owner = Application.Current.MainWindow }.Show();
+
+    public void Show(ValuesViewModel values) => ShowOne(() => new ValuesWindow(values));
+
+    public void Show(CommLogViewModel log) => ShowOne(() => new CommLogWindow(log));
+
+    static void ShowOne<T>(Func<T> create) where T : Window
     {
         var main = Application.Current.MainWindow;
-        if (main.OwnedWindows.OfType<ValuesWindow>().FirstOrDefault() is not { } window) new ValuesWindow(values) { Owner = main }.Show();
-        else
+        if (main.OwnedWindows.OfType<T>().FirstOrDefault() is not { } window)
         {
-            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
-            window.Activate();
+            window = create();
+            window.Owner = main;
+            window.Show();
+            return;
         }
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
     }
 
     // 일하던 창 앞에 뜨게

@@ -15,6 +15,7 @@ public sealed class SecsSession
     static readonly TimeSpan CommDelay = TimeSpan.FromSeconds(10); // E30 establish-communications retry delay
     static readonly ILog Log = LogManager.GetLogger(typeof(SecsSession));
 
+    readonly ObjectStore _objects = new(); // 장비가 S14F3으로 올린 맵
     volatile VirtualEquipment? _equipment;
     volatile ScenarioRunner? _run;
     volatile IReadOnlyList<MessagePreset> _replies = Array.Empty<MessagePreset>(); // 자동 회신을 켠 설정
@@ -127,7 +128,7 @@ public sealed class SecsSession
         {
             if (!await equipment.HandleAsync(e) && e.Message.Stream != 9) await Connection.SendAsync(VirtualEquipment.Refuse(e)); // S9에 S9로 답하면 끝나지 않는다
         }
-        else if (e.Message.ReplyExpected) await e.ReplyAsync(Standard(e.Message));
+        else if (e.Message.ReplyExpected) await e.ReplyAsync(Standard(e.Message, _objects));
     }
 
     // async void 이벤트 처리기: 예외가 밖으로 나가면 프로세스가 죽으니 여기서 로그로 남긴다
@@ -142,7 +143,14 @@ public sealed class SecsSession
     }
 
     /// <summary>호스트의 회신: 자동 회신을 켠 설정, 없으면 표준 회신.</summary>
-    internal SecsMessage HostReply(SecsMessage m) => Chosen(m) ?? Standard(m);
+    internal SecsMessage HostReply(SecsMessage m) => Chosen(m) ?? Standard(m, _objects);
+
+    /// <summary>로그의 메시지에 호스트가 할 회신. 로그에 있는 맵이 지금 장비에 줄 맵과 섞이지 않게 따로 둔다.</summary>
+    internal Func<SecsMessage, SecsMessage> LogReply()
+    {
+        var objects = new ObjectStore();
+        return m => Chosen(m) ?? Standard(m, objects);
+    }
 
     // 받은 메시지에 자동 회신을 켠 설정. 값의 {1.2}는 받은 메시지의 항목이다
     SecsMessage? Chosen(SecsMessage m)
@@ -156,8 +164,8 @@ public sealed class SecsSession
         }
     }
 
-    // Host replies to equipment-initiated primaries (SEMI E5 / E30)
-    static SecsMessage Standard(SecsMessage m) => (m.Stream, m.Function) switch
+    // Host replies to equipment-initiated primaries (SEMI E5 / E30, E39 for S14)
+    static SecsMessage Standard(SecsMessage m, ObjectStore objects) => objects.Answer(m) ?? (m.Stream, m.Function) switch
     {
         (1, 1) => new(1, 2, false, L()),                                        // host answers with an empty list
         (1, 13) => new(1, 14, false, L(B(0), L())),                            // COMMACK 0
@@ -196,9 +204,9 @@ public sealed class SecsSession
                         Changed?.Invoke();
                         return;
                     }
-                    Log.Info($"S1F13 not accepted, retrying in {CommDelay.TotalSeconds:0}s");
+                    Log.Warn($"S1F13 not accepted, retrying in {CommDelay.TotalSeconds:0}s");
                 }
-                catch (Exception ex) { Log.Info($"S1F13 failed: {ex.Message}"); }
+                catch (Exception ex) { Log.Warn($"S1F13 failed: {ex.Message}"); }
                 await Task.Delay(CommDelay);
             }
         }

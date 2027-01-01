@@ -93,6 +93,12 @@ public sealed class OutcomeBrushConverter : OneWayConverter<object>
     };
 }
 
+/// <summary>메시지 본문이 길면 화면에 보일 만큼만.</summary>
+public sealed class ShortenConverter : OneWayConverter<string>
+{
+    protected override object Convert(string text) => ScenarioText.Shorten(text);
+}
+
 /// <summary>본문 트리의 깊이만큼 들여쓰기.</summary>
 public sealed class IndentConverter : OneWayConverter<int>
 {

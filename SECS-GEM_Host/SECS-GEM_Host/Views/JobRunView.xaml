@@ -183,7 +183,7 @@
                 <DockPanel>
                     <Border Style="{StaticResource Caption}"><TextBlock Style="{StaticResource CaptionText}" Text="{Binding DetailTitle}" AutomationProperties.AutomationId="DetailTitle"/></Border>
                     <Grid>
-                        <TextBox Style="{StaticResource Code}" Text="{Binding Detail, Mode=OneWay}" BorderThickness="0" AutomationProperties.Name="본문과 Map"/>
+                        <TextBox Style="{StaticResource Code}" Text="{Binding Detail, Mode=OneWay, Converter={StaticResource Shorten}}" BorderThickness="0" AutomationProperties.Name="본문과 Map"/>
                         <TextBlock Style="{StaticResource Note}" Margin="8,6" IsHitTestVisible="False" Text="로그를 고르면 메시지 본문이, 표의 줄을 고르면 Lot의 단계나 Map이 나옵니다."
                                    Visibility="{Binding Detail, Converter={StaticResource Visible}, ConverterParameter=!}"/>
                     </Grid>

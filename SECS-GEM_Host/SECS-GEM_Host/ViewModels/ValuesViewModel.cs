@@ -1,8 +1,5 @@
 using System.Collections;
-using System.Collections.ObjectModel;
-using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -13,41 +10,20 @@ using SECS_GEM_Host.Services;
 
 namespace SECS_GEM_Host.ViewModels;
 
-/// <summary>"SV, EC 여러 개 확인" 창의 한 줄: 적은 ID 하나와 그 값, 판정.</summary>
-public sealed partial class ValueLine : ObservableObject
+/// <summary>"SV, EC 여러 개 확인" 창의 한 줄: 적은 ID 하나와 그 값, 기대값.</summary>
+public sealed partial class ValueLine : IdLine
 {
-    string? _last; // 마지막으로 받은 값
-
     [ObservableProperty] string? name;
-    [ObservableProperty] string? value;
     [ObservableProperty] string? units;
-    [ObservableProperty] string? format;
-
-    /// <summary>방금 읽은 값이 그 전에 받은 값과 다른가.</summary>
-    [ObservableProperty] bool isChanged;
-
-    /// <summary>바뀌기 전의 값과, 바뀐 것을 안 시각.</summary>
-    [ObservableProperty] string? previous;
-    [ObservableProperty] DateTime? changedAt;
 
     /// <summary>이래야 하는 값: 5, ON, >=10, !=0, 10~20. 비우면 견주지 않는다.</summary>
     [ObservableProperty] string expected;
 
-    [ObservableProperty] bool? passed;
-    [ObservableProperty] string note = "";
-
-    public ValueLine(IdRow row)
+    public ValueLine(IdRow row) : base(row)
     {
-        Row = row;
         expected = row.Expected ?? "";
         Show();
     }
-
-    public IdRow Row { get; }
-
-    public string Kind => IdList.KindText(Row.Kind);
-
-    public (ulong, string) Order => IdLine.OrderOf(Row.Id);
 
     /// <summary>이름, 단위와 한계를 받아 적는다. 비어 있는 것은 그대로 둔다.</summary>
     public void Describe(IdRow told)
@@ -58,22 +34,11 @@ public sealed partial class ValueLine : ObservableObject
         Show();
     }
 
-    /// <summary>Row에 읽은 것을 화면에 보인다.</summary>
-    public void Show()
+    public override void Show()
     {
-        (Name, Value, Units, Format) = (Row.Name, Row.Value, Row.Units, Row.Format);
-        IsChanged = Value != null && _last != null && Value != _last;
-        if (IsChanged) (Previous, ChangedAt) = (_last, DateTime.Now);
-        _last = Value ?? _last;
+        (Name, Units) = (Row.Name, Row.Units);
+        base.Show();
         Judge();
-    }
-
-    /// <summary>다른 장비로 바꿨다: 읽은 값을 지운다.</summary>
-    public void Clear()
-    {
-        (_last, Previous, ChangedAt) = (null, null, null);
-        (Row.Value, Row.Format, Row.Exists, Row.Problem) = (null, null, null, null);
-        Show();
     }
 
     partial void OnExpectedChanged(string value)
@@ -83,18 +48,6 @@ public sealed partial class ValueLine : ObservableObject
     }
 
     void Judge() => (_, Passed, Note) = IdList.CheckValue(Row);
-}
-
-/// <summary>표에 보이는 줄들.</summary>
-public sealed class ValueLines : ObservableCollection<ValueLine>
-{
-    /// <summary>통째로 바꾸고 한 번만 알린다: 줄마다 알리면 표가 5,000줄에 1초 넘게 멈춘다.</summary>
-    public void Replace(IEnumerable<ValueLine> lines)
-    {
-        Items.Clear();
-        foreach (var line in lines) Items.Add(line);
-        OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-    }
 }
 
 /// <summary>
@@ -168,7 +121,7 @@ public sealed partial class ValuesViewModel : ObservableObject
 
     public SendTarget Target { get; }
 
-    public ValueLines Lines { get; } = new();
+    public ShownLines<ValueLine> Lines { get; } = new();
 
     public IReadOnlyList<Option<SecsFormat?>> IdFormats { get; } = Options.IdFormats.Select(format => new Option<SecsFormat?>(format, $"{format}")).Prepend(new(null, "장비를 따름")).ToArray();
 
@@ -273,15 +226,12 @@ public sealed partial class ValuesViewModel : ObservableObject
     {
         _repeat?.Cancel();
         if (!value) return;
-        var repeat = _repeat = new CancellationTokenSource();
-        for (bool first = true; !repeat.IsCancellationRequested; first = false)
+        await ValueReading.RepeatAsync(async first =>
         {
             // 없거나 거절당한 ID는 다시 묻지 않는다. [읽기]를 누르거나, 장비를 고치고 다시 연결하면 묻는다
             var lines = _lines.Where(line => first || _asked.Count == 0 || line.Row is { Problem: null, Exists: not false }).ToList();
             if (!IsReading && lines.Count > 0) await ReadAsync(lines);
-            try { for (int waited = 0; waited < Math.Max(Seconds, 1); waited++) await Task.Delay(1000, repeat.Token); } // 간격을 고치면 바로 따른다
-            catch (OperationCanceledException) { }
-        }
+        }, () => Seconds, (_repeat = new CancellationTokenSource()).Token);
     }
 
     async Task ReadAsync(IReadOnlyList<ValueLine> lines)
@@ -292,24 +242,15 @@ public sealed partial class ValuesViewModel : ObservableObject
         var (list, target) = (_list, _target); // 읽는 사이에 끊기면 _list는 새것이 된다
         list.Problems.Clear();
         list.IdFormat = IdFormat;
-        foreach (var line in lines) (line.Row.Value, line.Row.Exists, line.Row.Problem) = (null, null, null); // 받지 못한 값을 전에 읽은 값으로 두지 않는다
-        var (clock, told, waiting) = (Stopwatch.StartNew(), new List<IdRow>(), lines.ToDictionary(line => line.Row)); // waiting: 아직 보이지 않은 줄
-        var progress = new Progress<IReadOnlyList<IdRow>>(rows => // 오래 걸리면 0.5초마다 그때까지 받은 것을 보인다: 느린 장비에서 5,000개면 몇 분이 걸린다
-        {
-            told.AddRange(rows);
-            if (clock.ElapsedMilliseconds < 500 || target != _target) return;
-            foreach (var row in told) if (waiting.Remove(row, out var line)) line.Show();
-            told.Clear();
-            Status = $"읽는 중 {lines.Count - waiting.Count:N0} / {lines.Count:N0}";
-            ShowSummary();
-            ShowLines(keep: Selected);
-            clock.Restart();
-        });
         try
         {
-            var asking = AskAsync(list, lines, progress, stop.Token);
-            if (await Task.WhenAny(asking, Task.Delay(500)) != asking) Status = "읽는 중"; // 금방 끝나면 깜박이지 않게
-            await asking;
+            await ValueReading.ShowAsync(lines, told => AskAsync(list, lines, told, stop.Token), done =>
+            {
+                if (target != _target) return;
+                Status = $"읽는 중 {done:N0} / {lines.Count:N0}";
+                ShowSummary();
+                ShowLines(keep: Selected);
+            });
             bool isRead = lines.Any(line => line.Row.Value != null);
             if (isRead) _readAt = DateTime.Now;
             Status = isRead ? $"{_readAt:HH:mm:ss}에 읽음" : "";
@@ -325,14 +266,13 @@ public sealed partial class ValuesViewModel : ObservableObject
         if (target != _target) Restart(); // 읽는 사이에 보낼 곳을 바꿨다: 받은 것은 다른 장비의 값이다
         else
         {
-            foreach (var line in waiting.Values) line.Show();
             Problems = string.Join(Environment.NewLine, list.Problems);
             ShowSummary();
             ShowLines(keep: Selected);
         }
     }
 
-    async Task AskAsync(IdList list, IReadOnlyList<ValueLine> lines, IProgress<IReadOnlyList<IdRow>> progress, CancellationToken stop)
+    async Task AskAsync(IdList list, IReadOnlyList<ValueLine> lines, IProgress<IReadOnlyList<IdRow>> told, CancellationToken stop)
     {
         var connection = Target.Connection;
         connection.StateChanged -= OnStateChanged;
@@ -345,8 +285,8 @@ public sealed partial class ValuesViewModel : ObservableObject
             foreach (var line in _all.Values) Describe(line);
             _isEdited = true;
         }
-        foreach (var line in lines) if (_known.ContainsKey(line.Row.Key)) line.Row.Exists = true;
-        await list.ReadValuesAsync(connection, lines.Select(line => line.Row), stop, progress);
+        foreach (var line in lines) line.Row.Exists = _known.ContainsKey(line.Row.Key) ? true : null;
+        await list.ReadValuesAsync(connection, lines.Select(line => line.Row), stop, told);
     }
 
     // 끊겼다가 다시 연결되면 다른 장비일 수 있다: 이름을 다시 묻는다
@@ -441,25 +381,13 @@ public sealed partial class ValuesViewModel : ObservableObject
 
     bool IsShownKind(ValueLine line) => Filter == IdFilter.All || $"{Filter}" == $"{line.Row.Kind}";
 
-    // 표를 맞춘다. 몇 줄만 바뀌면 그 줄만 넣고 뺀다: 고른 줄과 스크롤이 움직이지 않게. keep은 맞지 않아도 둘 줄이다: 기대값을 적는 사이에 줄이 사라지지 않게
+    // 표를 맞춘다. keep은 맞지 않아도 둘 줄이다: 기대값을 적는 사이에 줄이 사라지지 않게
     void ShowLines(ValueLine? keep = null)
     {
         var search = SearchText.Trim();
         bool IsWanted(ValueLine line) => IsShownKind(line) && (!OnlyProblems || line.Passed == false) && (!OnlyThere || line.Value != null) && (!OnlyChanged || line.ChangedAt != null)
                                          && (search.Length == 0 || $"{line.Row.Id} {line.Name} {line.Note}".Contains(search, StringComparison.OrdinalIgnoreCase));
-        var wanted = _lines.Where(line => line == keep || IsWanted(line)).ToList();
-        var (there, kept) = (Lines.ToHashSet(), wanted.ToHashSet());
-        int changes = Lines.Count(line => !kept.Contains(line)) + wanted.Count(line => !there.Contains(line));
-        if (changes > 100 || !Lines.Where(kept.Contains).SequenceEqual(wanted.Where(there.Contains)))
-        {
-            Lines.Replace(wanted);
-            return;
-        }
-        if (changes == 0) return;
-        for (int i = Lines.Count - 1; i >= 0; i--)
-            if (!kept.Contains(Lines[i])) Lines.RemoveAt(i);
-        for (int i = 0; i < wanted.Count; i++)
-            if (i == Lines.Count || Lines[i] != wanted[i]) Lines.Insert(i, wanted[i]);
+        Lines.Fit(_lines.Where(line => line == keep || IsWanted(line)).ToList());
     }
 
     void ShowSummary()

@@ -130,6 +130,8 @@
                                 <Button Style="{StaticResource Tool}" Content="아래에 추가" Command="{Binding AddAfterCommand}" ToolTip="고른 항목 아래에 넣습니다"/>
                                 <Button Style="{StaticResource Tool}" Content="안에 추가" Command="{Binding AddInsideCommand}" ToolTip="고른 L 안에 넣습니다"/>
                                 <Button Style="{StaticResource Tool}" Content="항목 삭제" Command="{Binding RemoveCommand}"/>
+                                <Button Style="{StaticResource Tool}" Content="맵" Command="{Binding EditMapCommand}" ToolTipService.ShowOnDisabled="True"
+                                        ToolTip="고른 A 항목에 맵 XML(SEMI E142, G85)을 만들어 넣거나 고칩니다. S14F2와 S14F3에서는 MapData의 값입니다"/>
                                 <Button Style="{StaticResource Tool}" Content="본문 만들기" Command="{Binding AddBodyCommand}" Visibility="{Binding HasBody, Converter={StaticResource Visible}, ConverterParameter=!}"/>
                             </StackPanel>
                         </Border>
@@ -170,8 +172,11 @@
                                             <Grid>
                                                 <TextBlock Text="{Binding ListCount}" Margin="5,0" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
                                                            Visibility="{Binding IsList, Converter={StaticResource Visible}}"/>
-                                                <TextBox x:Name="value" Style="{StaticResource CellText}" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="값"
-                                                         Visibility="{Binding IsList, Converter={StaticResource Visible}, ConverterParameter=!}"/>
+                                                <TextBox x:Name="value" Style="{StaticResource CellText}" Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="값"
+                                                         Visibility="{Binding IsText, Mode=OneWay, Converter={StaticResource Visible}}"/>
+                                                <Button Content="{Binding MapText, Mode=OneWay}" Margin="1" Padding="4,0" MinHeight="20" ToolTip="맵을 창에서 보고 고칩니다" AutomationProperties.Name="맵 편집"
+                                                        Command="{Binding DataContext.Editor.EditMapCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                        Visibility="{Binding MapText, Mode=OneWay, Converter={StaticResource Visible}}"/>
                                             </Grid>
                                             <DataTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding Mode}" Value="변수">
@@ -216,23 +221,23 @@
                         <TabItem Header="보낼 메시지">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Top" Text="{Binding LookupSource}" Style="{StaticResource Note}" Margin="6,5"/>
-                                <TextBox DockPanel.Dock="Bottom" Style="{StaticResource Code}" Text="{Binding SendResult, Mode=OneWay}" BorderThickness="0,1,0,0" MaxHeight="200" AutomationProperties.Name="보낸 결과"
+                                <TextBox DockPanel.Dock="Bottom" Style="{StaticResource Code}" Text="{Binding SendResult, Mode=OneWay, Converter={StaticResource Shorten}}" BorderThickness="0,1,0,0" MaxHeight="200" AutomationProperties.Name="보낸 결과"
                                          Visibility="{Binding SendResult, Converter={StaticResource Visible}}"/>
-                                <TextBox Style="{StaticResource Code}" Text="{Binding Preview, Mode=OneWay}" BorderThickness="0,1,0,0" AutomationProperties.Name="이번 실행에 쓸 값"/>
+                                <TextBox Style="{StaticResource Code}" Text="{Binding Preview, Mode=OneWay, Converter={StaticResource Shorten}}" BorderThickness="0,1,0,0" AutomationProperties.Name="이번 실행에 쓸 값"/>
                             </DockPanel>
                         </TabItem>
                         <TabItem Header="설정 원본" ToolTip="변수는 그대로, 항목 이름은 * 뒤에 주석으로">
-                            <TextBox Style="{StaticResource Code}" Text="{Binding Template, Mode=OneWay}" BorderThickness="0" AutomationProperties.Name="설정 모양"/>
+                            <TextBox Style="{StaticResource Code}" Text="{Binding Template, Mode=OneWay, Converter={StaticResource Shorten}}" BorderThickness="0" AutomationProperties.Name="설정 모양"/>
                         </TabItem>
                         <TabItem Header="SML 가져오기">
                             <DockPanel>
                                 <DockPanel DockPanel.Dock="Bottom" Margin="6">
                                     <Button DockPanel.Dock="Right" Content="본문 바꾸기" VerticalAlignment="Center" Command="{Binding ImportSmlCommand}"/>
-                                    <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Text="지금 본문을 이 SML로 바꿉니다."/>
+                                    <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Text="지금 본문을 이 SML로 바꿉니다. S14F2 같은 이름이 있으면 메시지도 바꿉니다." TextWrapping="Wrap" Margin="0,0,8,0"/>
                                 </DockPanel>
                                 <TextBox Text="{Binding SmlText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" FontFamily="{StaticResource Mono}" VerticalContentAlignment="Top" BorderThickness="0,0,0,1"
                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="SML 입력"
-                                         ToolTip="예: &lt;L &lt;U4 1&gt; &lt;A &quot;START&quot;&gt;&gt;. 항목 이름과 변수는 바꾼 뒤 표에서 넣습니다."/>
+                                         ToolTip="예: &lt;L &lt;U4 1&gt; &lt;A &quot;START&quot;&gt;&gt;. 장비의 통신 로그에서 복사한 메시지를 그대로 붙여 넣어도 됩니다. 항목 이름과 변수는 바꾼 뒤 표에서 넣습니다."/>
                             </DockPanel>
                         </TabItem>
                     </TabControl>

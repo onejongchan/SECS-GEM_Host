@@ -27,6 +27,7 @@ public sealed partial class MainViewModel : ObservableObject
     readonly MessagesViewModel _messages;
     readonly JobsViewModel _jobs;
     readonly LinesViewModel _lines;
+    readonly CommLogViewModel _log;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLine))]
@@ -45,7 +46,8 @@ public sealed partial class MainViewModel : ObservableObject
     bool isStarted;
 
     public MainViewModel(SecsSession session, LineSession line, ProjectStore store, Navigator navigator, IDialogs dialogs, SettingsViewModel settings,
-        ScenariosViewModel scenarios, SuitesViewModel suites, JobsViewModel jobs, LinesViewModel lines, MessagesViewModel messages, HistoryViewModel history, ManualSendViewModel manualSend, IdListViewModel idList)
+        ScenariosViewModel scenarios, SuitesViewModel suites, JobsViewModel jobs, LinesViewModel lines, MessagesViewModel messages, HistoryViewModel history, ManualSendViewModel manualSend, IdListViewModel idList,
+        CommLogViewModel log)
     {
         _session = session;
         _line = line;
@@ -57,6 +59,7 @@ public sealed partial class MainViewModel : ObservableObject
         _messages = messages;
         _jobs = jobs;
         _lines = lines;
+        _log = log;
         Settings = settings;
         Pages = new NavItem[]
         {
@@ -175,6 +178,10 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (command?.CanExecute(null) == true) command.Execute(null);
     }
+
+    /// <summary>주고받은 메시지를 따로 연 창에서 본다. 어느 화면에서나 연다.</summary>
+    [RelayCommand]
+    void ShowLog() => _dialogs.Show(_log);
 
     bool CanConnect() => !IsStarted;
 

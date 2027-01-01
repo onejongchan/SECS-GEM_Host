@@ -150,15 +150,7 @@
                                 <DataGridTextColumn Header="구분" Binding="{Binding Kind}" Width="44" MinWidth="44"/>
                                 <DataGridTextColumn Header="ID" Binding="{Binding Row.Id}" SortMemberPath="Order" Width="Auto" MinWidth="56"/>
                                 <DataGridTextColumn Header="이름" Binding="{Binding Name}" Width="1.2*" MinWidth="110" ElementStyle="{StaticResource LongText}"/>
-                                <DataGridTextColumn Header="값" Binding="{Binding Value}" Width="1.4*" MinWidth="90" ElementStyle="{StaticResource LongText}">
-                                    <DataGridTextColumn.CellStyle>
-                                        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsChanged}" Value="True"><Setter Property="Background" Value="{StaticResource HoldFillBrush}"/></DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </DataGridTextColumn.CellStyle>
-                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="값" Binding="{Binding Value}" Width="1.4*" MinWidth="90" ElementStyle="{StaticResource LongText}" CellStyle="{StaticResource ChangedCell}"/>
                                 <DataGridTextColumn Header="단위" Binding="{Binding Units}" Width="54" MinWidth="44"/>
                                 <DataGridTextColumn Header="형식" Binding="{Binding Format}" Width="66" MinWidth="44"/>
                                 <DataGridTextColumn Header="이전 값" Binding="{Binding Previous}" Width="80" MinWidth="60" ElementStyle="{StaticResource LongText}"/>

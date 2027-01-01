@@ -193,7 +193,7 @@
 
         <DockPanel Grid.Row="2">
             <Border Style="{StaticResource Caption}" BorderThickness="0,1"><TextBlock Style="{StaticResource CaptionText}" Text="보낼 메시지"/></Border>
-            <TextBox Style="{StaticResource Code}" Text="{Binding Preview, Mode=OneWay}" BorderThickness="0" AutomationProperties.Name="보낼 메시지"/>
+            <TextBox Style="{StaticResource Code}" Text="{Binding Preview, Mode=OneWay, Converter={StaticResource Shorten}}" BorderThickness="0" AutomationProperties.Name="보낼 메시지"/>
         </DockPanel>
     </Grid>
 </UserControl>

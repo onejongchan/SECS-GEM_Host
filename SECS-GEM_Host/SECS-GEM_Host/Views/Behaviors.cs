@@ -194,31 +194,19 @@ public sealed class PasteTableBehavior : Behavior<TextBox>
     }
 }
 
-/// <summary>목록에 줄이 더해지면 그 줄이 보이게 내려간다 (로그). 한꺼번에 여러 줄이 더해지면 마지막 줄로 한 번만 간다.</summary>
-public sealed class NewestLineBehavior : Behavior<ListBox>
-{
-    bool _isWaiting;
-
-    protected override void OnAttached() => ((INotifyCollectionChanged)AssociatedObject.Items).CollectionChanged += OnChanged;
-
-    protected override void OnDetaching() => ((INotifyCollectionChanged)AssociatedObject.Items).CollectionChanged -= OnChanged;
-
-    void OnChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        if (e.Action != NotifyCollectionChangedAction.Add || _isWaiting) return;
-        _isWaiting = true;
-        Dispatcher.InvokeAsync(() =>
-        {
-            _isWaiting = false;
-            if (AssociatedObject is { Items: { Count: > 0 } items } list) list.ScrollIntoView(items[^1]);
-        }, DispatcherPriority.Loaded);
-    }
-}
-
 /// <summary>표가 끝을 보고 있으면 새 줄을 따라 내려간다 (통신 로그). 위로 올려서 읽는 중이면 그대로 둔다.</summary>
 public sealed class FollowEndBehavior : Behavior<DataGrid>
 {
-    bool _follow = true;
+    public static readonly DependencyProperty IsFollowingProperty = DependencyProperty.Register(nameof(IsFollowing), typeof(bool), typeof(FollowEndBehavior),
+        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, _) => ((FollowEndBehavior)d).GoToEnd()));
+
+    ScrollViewer? _scroller;
+    int _gone; // 보던 줄 위에서 지워진 줄
+
+    /// <summary>따라 내려가는 중인가. 뷰모델의 값에 묶으면 체크 상자로도 켜고 끄고, 뷰모델이 고른 줄까지 새 줄로 옮긴다.</summary>
+    public bool IsFollowing { get => (bool)GetValue(IsFollowingProperty); set => SetValue(IsFollowingProperty, value); }
+
+    bool IsBound => BindingOperations.IsDataBound(this, IsFollowingProperty);
 
     protected override void OnAttached()
     {
@@ -232,17 +220,34 @@ public sealed class FollowEndBehavior : Behavior<DataGrid>
         AssociatedObject.RemoveHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnScroll));
     }
 
-    // 다른 실행이나 다른 Lot의 로그로 바뀌면 다시 끝부터 본다
     void OnItems(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Reset) _follow = true;
+        // 다른 실행이나 다른 Lot의 로그로 바뀌면 다시 끝부터 본다. 묶었으면 줄을 거를 때 어디를 볼지는 뷰모델이 정한다
+        if (e.Action == NotifyCollectionChangedAction.Reset && !IsBound) IsFollowing = true;
+        // 위에서 오래된 줄이 지워지면 그만큼 올려서, 읽던 줄을 그 자리에 둔다
+        if (e.Action != NotifyCollectionChangedAction.Remove || IsFollowing || _scroller == null || e.OldStartingIndex >= _scroller.VerticalOffset - _gone || _gone++ > 0) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            _scroller.ScrollToVerticalOffset(_scroller.VerticalOffset - _gone);
+            _gone = 0;
+        }, DispatcherPriority.Normal);
     }
 
     void OnScroll(object sender, ScrollChangedEventArgs e)
     {
-        var scroller = (ScrollViewer)e.OriginalSource;
-        if (e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0) _follow = scroller.VerticalOffset >= scroller.ScrollableHeight - 1;
-        else if (_follow) Dispatcher.InvokeAsync(scroller.ScrollToEnd, DispatcherPriority.Loaded); // 줄이 다 만들어진 뒤에: 만들다 만 줄은 바인딩 오류를 남긴다
+        _scroller = (ScrollViewer)e.OriginalSource;
+        bool isResized = e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0;
+        bool isRaised = e.VerticalChange < 0 && e.ExtentHeightChange >= 0 && e.ViewportHeightChange == 0; // 줄이 더해지는 바로 그때 위로 올려도
+        if (isRaised || !isResized && e.VerticalChange != 0) IsFollowing = _scroller.VerticalOffset >= _scroller.ScrollableHeight - 1 && !(IsBound && IsReading());
+        else if (isResized) GoToEnd();
+    }
+
+    // 끝까지 내려도 고른 줄이 아직 보이면 그 줄을 읽는 중이다
+    bool IsReading() => AssociatedObject.Items is var items && items.IndexOf(AssociatedObject.SelectedItem) is var at && at >= _scroller!.VerticalOffset && at < items.Count - 1;
+
+    void GoToEnd()
+    {
+        if (IsFollowing && _scroller != null) Dispatcher.InvokeAsync(_scroller.ScrollToEnd, DispatcherPriority.Loaded); // 줄이 다 만들어진 뒤에: 만들다 만 줄은 바인딩 오류를 남긴다
     }
 }
 

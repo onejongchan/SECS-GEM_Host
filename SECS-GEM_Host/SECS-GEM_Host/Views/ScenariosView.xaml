@@ -71,8 +71,14 @@
                             <ItemsControl ItemsSource="{Binding Values}" Margin="6,0"/>
                         </StackPanel>
                         <StackPanel Visibility="{Binding Message, Converter={StaticResource Visible}}">
-                            <Border Style="{StaticResource Section}"><TextBlock Style="{StaticResource CaptionText}" Text="메시지"/></Border>
-                            <TextBox Style="{StaticResource Code}" Text="{Binding Message, Mode=OneWay}" MaxHeight="300" AutomationProperties.Name="메시지 원문"/>
+                            <Border Style="{StaticResource Section}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Content="맵 보기" Command="{Binding DataContext.ShowMapCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Message}"
+                                            Visibility="{Binding HasMap, Mode=OneWay, Converter={StaticResource Visible}}"/>
+                                    <TextBlock Style="{StaticResource CaptionText}" Text="메시지"/>
+                                </DockPanel>
+                            </Border>
+                            <TextBox Style="{StaticResource Code}" Text="{Binding Message, Mode=OneWay, Converter={StaticResource Shorten}}" MaxHeight="300" AutomationProperties.Name="메시지 원문"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
@@ -207,7 +213,7 @@
                                 </DataGrid.Columns>
                             </DataGrid>
                             <GridSplitter Grid.Column="1" Background="{StaticResource ChromeBrush}"/>
-                            <TextBox Grid.Column="2" Style="{StaticResource Code}" Text="{Binding SelectedLog.Sml, Mode=OneWay}" BorderThickness="0" AutomationProperties.Name="고른 메시지 SML"/>
+                            <TextBox Grid.Column="2" Style="{StaticResource Code}" Text="{Binding SelectedLog.Sml, Mode=OneWay, Converter={StaticResource Shorten}}" BorderThickness="0" AutomationProperties.Name="고른 메시지 SML"/>
                             <TextBlock Grid.Column="2" Style="{StaticResource Note}" Margin="8,6" IsHitTestVisible="False" Text="줄을 고르면 메시지 본문이 나옵니다."
                                        Visibility="{Binding SelectedLog, Converter={StaticResource Visible}, ConverterParameter=!}"/>
                         </Grid>

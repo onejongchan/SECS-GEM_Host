@@ -475,6 +475,9 @@ public sealed class AppSettings
     /// <summary>SVID와 ECID를 물을 때의 형식. null이면 장비가 알려 준 형식.</summary>
     public SecsFormat? IdFormat { get; set; }
 
+    /// <summary>목록 화면에서 계속 읽을 때의 간격(초).</summary>
+    public int ListSeconds { get; set; } = 3;
+
     public ValueList Values { get; set; } = new();
 }
 

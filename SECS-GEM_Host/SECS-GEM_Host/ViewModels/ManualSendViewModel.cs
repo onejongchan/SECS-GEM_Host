@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Text.RegularExpressions;
 using System.Windows.Data;
@@ -28,7 +27,6 @@ public sealed partial class ManualSendViewModel : ObservableObject
         [(2, 41)] = "<L\n  <A \"START\">               * RCMD\n  <L\n    <L\n      <A \"LOTID\">         * CPNAME\n      <A \"LOT001\">        * CPVAL\n    >\n  >\n>",
     };
 
-    readonly UiLogAppender _log;
     readonly SettingsViewModel _settings;
     readonly MessagesViewModel _messages;
     readonly Navigator _navigator;
@@ -41,11 +39,11 @@ public sealed partial class ManualSendViewModel : ObservableObject
     [ObservableProperty] string searchText = "";
     [ObservableProperty] MessageSpec? selectedTemplate;
 
-    public ManualSendViewModel(SendTarget target, UiLogAppender log, SettingsViewModel settings, MessagesViewModel messages,
+    public ManualSendViewModel(SendTarget target, CommLogViewModel log, SettingsViewModel settings, MessagesViewModel messages,
         Navigator navigator, IDialogs dialogs)
     {
         Target = target;
-        _log = log;
+        Log = log;
         _settings = settings;
         _messages = messages;
         _navigator = navigator;
@@ -63,10 +61,17 @@ public sealed partial class ManualSendViewModel : ObservableObject
     /// <summary>지금 역할이 보내는 표준 메시지. 스트림별로 묶고 검색어(SxFy·이름·설명)로 거른다.</summary>
     public ICollectionView Templates { get; }
 
-    /// <summary>라이브러리 로그(SEND/RECV SML)와 앱 로그가 UiLogAppender를 거쳐 여기에 쌓인다.</summary>
-    public ObservableCollection<string> Log => _log.Lines;
+    public CommLogViewModel Log { get; }
 
     partial void OnSearchTextChanged(string value) => Templates.Refresh();
+
+    // 이름이 있는 SML이나 로그 한 토막을 붙여 넣으면 S, F, W는 거기서 채운다
+    partial void OnSmlChanged(string value)
+    {
+        if (value.TrimStart() is "" or ['<', ..]) return;
+        try { if (SmlInput.Read(value).Named is { } m) (S, F, W) = (m.Stream.ToString(), m.Function.ToString(), m.ReplyExpected); }
+        catch (FormatException) { } // 아직 적는 중이다. 틀린 곳은 보낼 때 알린다
+    }
 
     partial void OnSelectedTemplateChanged(MessageSpec? value)
     {
@@ -86,7 +91,7 @@ public sealed partial class ManualSendViewModel : ObservableObject
     {
         if (Build() is not { } message) return;
         try { await Target.Connection.SendAsync(message); }
-        catch (Exception ex) { FileLog.Info($"SEND {message.Name} failed: {ex.Message}"); }
+        catch (Exception ex) { FileLog.Warn($"SEND {message.Name} failed: {ex.Message}"); }
     }
 
     /// <summary>지금 메시지를 메시지 설정으로 저장하고 메시지 화면에서 연다 (항목 이름·변수는 거기서 붙인다).</summary>
@@ -100,32 +105,16 @@ public sealed partial class ManualSendViewModel : ObservableObject
         _navigator.Current = Page.Messages;
     }
 
-    [RelayCommand]
-    void ClearLog() => Log.Clear();
-
     SecsMessage? Build()
     {
         try
         {
-            var body = string.Join("\n", Sml.Split('\n').Select(StripComment));
-            return new SecsMessage(byte.Parse(S), byte.Parse(F), W, string.IsNullOrWhiteSpace(body) ? null : Item.Parse(body));
+            return new SecsMessage(byte.Parse(S), byte.Parse(F), W, SmlInput.Read(Sml).Body);
         }
         catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
         {
             _dialogs.Info($"메시지 형식 오류: {ex.Message}");
             return null;
         }
-    }
-
-    // "* ..." outside quotes is a comment in the editor
-    static string StripComment(string line)
-    {
-        bool inQuote = false;
-        for (int i = 0; i < line.Length; i++)
-        {
-            if (line[i] == '"') inQuote = !inQuote;
-            else if (line[i] == '*' && !inQuote) return line[..i];
-        }
-        return line;
     }
 }
